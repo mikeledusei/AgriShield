@@ -1,6 +1,6 @@
 # 🌿 AgriShield
 
-**A Kenya-focused agricultural data science and decision-support prototype.** AgriShield brings together a Streamlit dashboard, FastAPI, an existing LightGBM model, historical county-level data, and Gria, an optional AI assistant.
+**A Kenya-focused agricultural data science and decision-support prototype.** AgriShield brings together a Streamlit dashboard, FastAPI, an XGBoost champion model, historical county-level data, and Gria, an optional AI assistant.
 
 > **Research limitation:** The deployed model estimates a synthesized low-vegetation-greenness (NDVI) proxy. It is **not** a validated prediction of crop loss or livestock forage deficit, a calibrated probability, a live forecast, or an official warning. Historical inputs include proxy and imputed data. Do not use it alone for operational decisions.
 
@@ -96,9 +96,9 @@ The local API documentation is at `http://127.0.0.1:8000/docs` and Streamlit use
 | Notebook | Does | Needs network |
 | --- | --- | --- |
 | `00a_raw_data_acquisition.ipynb` | Downloads every raw source into `data/raw/`, verifies and hashes it, writes `MANIFEST.json` | **yes, first time only** |
-| `00_data_ingest.ipynb` | Loads and inspects the raw files, checks all 47 counties are present | no |
+| `00b_data_ingest.ipynb` | Loads and inspects the raw files, checks all 47 counties are present | no |
 | `01_data_cleaning.ipynb` | Cleans each source, joins the panel, validates it, writes `data/processed/*_FINAL.csv` and `master_cleaned_2015_2025.csv` | no |
-| `02_eda.ipynb` | Produces seven charts in `outputs/eda_<date>/figures/` with a `.md` explanation for each, plus `CHART_EXPLANATIONS.md` | no |
+| `02_eda.ipynb` | Produces six charts in `outputs/eda_<date>/figures/` with a `.md` explanation for each, plus `CHART_EXPLANATIONS.md` | no |
 
 ### Getting the raw data
 
