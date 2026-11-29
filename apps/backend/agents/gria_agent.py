@@ -2,6 +2,9 @@
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+from contextlib import suppress
 from threading import Lock
 
 import httpx
@@ -61,6 +64,7 @@ REPORT_FALLBACK_MODELS = [
     "nvidia/nemotron-3.5-super-vl:free",
     "recursive/flint-v1.0:free",
     "particle-ai/particle-1:free",                        # fast independent provider, 1M ctx
+    "liquid/lfm-3-1.7b:free",                             # ultra-fast (<1s) compact fallback
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
 ]
 
@@ -210,6 +214,7 @@ def _make_llm(
     max_tokens: int = 8192,
     timeout: float | None = None,
     reasoning_effort: str | None = None,
+    http_client: httpx.Client | None = None,
 ):
     """Build a ChatOpenAI client pointing at OpenRouter's /api/v1/chat/completions endpoint."""
     base_url = _normalize_openrouter_base_url(settings.OPENROUTER_BASE_URL)
@@ -223,18 +228,59 @@ def _make_llm(
         edge_fallbacks = _server_fallback_models(model_name, limit=2)
         if edge_fallbacks:
             extra_body["models"] = edge_fallbacks
-    return ChatOpenAI(
-        model=model_name,
-        api_key=settings.OPENROUTER_API_KEY.strip(),
-        base_url=base_url,
-        temperature=0.25,
-        max_tokens=max_tokens,
-        timeout=timeout if timeout is not None else settings.LLM_TIMEOUT_SECONDS,
+    kwargs: dict = {
+        "model": model_name,
+        "api_key": settings.OPENROUTER_API_KEY.strip(),
+        "base_url": base_url,
+        "temperature": 0.25,
+        "max_tokens": max_tokens,
+        "timeout": timeout if timeout is not None else settings.LLM_TIMEOUT_SECONDS,
         # Fail fast so bounded fallback immediately rotates to the next free model on 429/503.
-        max_retries=0,
-        default_headers=headers or None,
-        extra_body=extra_body,
-    )
+        "max_retries": 0,
+        "default_headers": headers or None,
+        "extra_body": extra_body,
+    }
+    if http_client is not None:
+        kwargs["http_client"] = http_client
+    return ChatOpenAI(**kwargs)
+
+
+def _close_quietly(client: httpx.Client | None) -> None:
+    if client is None:
+        return
+    with suppress(Exception):
+        client.close()
+
+
+def _new_http_client(timeout_seconds: float) -> httpx.Client:
+    """Create a dedicated closable httpx client so a wall-clock timeout can abort stalled sockets."""
+    read_s = max(float(timeout_seconds), 1.0)
+    return httpx.Client(timeout=httpx.Timeout(read_s, connect=min(read_s, 10.0)))
+
+
+def _invoke_with_deadline(fn, *, timeout_seconds: float, http_client: httpx.Client | None = None):
+    """Run ``fn()`` under a strict wall-clock deadline.
+
+    ``httpx.Timeout`` only bounds idle gaps between socket reads, so OpenRouter
+    keep-alive comments (``: OPENROUTER PROCESSING``) can keep a single slow free
+    reasoning model hanging for 4+ minutes even with ``timeout=22``. Running on a
+    worker thread with ``future.result(timeout=...)`` and closing ``http_client``
+    on timeout aborts the stalled socket immediately so fallback rotation stays
+    well inside Render's 100s proxy limit and Streamlit's 90s client timeout.
+    """
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gria-llm")
+    future = pool.submit(fn)
+    try:
+        return future.result(timeout=timeout_seconds)
+    except FuturesTimeoutError as exc:
+        if future.done():
+            # In Python 3.11+, concurrent.futures.TimeoutError aliases builtins.TimeoutError.
+            # If the worker finished with its own TimeoutError, re-raise it intact.
+            raise
+        _close_quietly(http_client)
+        raise TimeoutError(f"OpenRouter call timed out after wall-clock deadline ({timeout_seconds:.1f}s)") from exc
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _clean_visible_text(raw: str) -> str:
@@ -470,11 +516,15 @@ def invoke_with_fallback(
     ),
     max_fallbacks: int = MAX_FALLBACK_ATTEMPTS,
 ):
-    """Invoke the configured OpenRouter agent with a strictly bounded fallback budget."""
+    """Invoke the configured OpenRouter agent with a strictly bounded wall-clock fallback budget."""
     started = time.monotonic()
-    total_budget = max(float(settings.LLM_TIMEOUT_SECONDS) * 2.0, 45.0)
+    total_budget = min(max(float(settings.LLM_TIMEOUT_SECONDS) * 2.0, 45.0), 65.0)
+    primary_deadline = min(float(settings.LLM_TIMEOUT_SECONDS), 28.0)
     try:
-        primary_resp = agent_executor.invoke({"messages": msgs})
+        primary_resp = _invoke_with_deadline(
+            lambda: agent_executor.invoke({"messages": msgs}),
+            timeout_seconds=primary_deadline,
+        )
         if _has_visible_ai_text(primary_resp):
             return primary_resp
         raise RuntimeError("Empty AI response from primary model")
@@ -486,20 +536,33 @@ def invoke_with_fallback(
             for fb in _build_fallback_candidates(active_model):
                 if attempts >= max_fallbacks:
                     break
-                if time.monotonic() - started >= total_budget:
+                remaining = total_budget - (time.monotonic() - started)
+                if remaining < 5.0:
                     logging_service.warning("Gria fallback budget (%.0fs) exhausted", total_budget)
                     break
                 if is_rate_limit and RATE_LIMIT_BACKOFF_SECONDS > 0:
                     time.sleep(RATE_LIMIT_BACKOFF_SECONDS)
                 attempts += 1
+                fb_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), remaining, 20.0)
+                fb_client = _new_http_client(fb_timeout)
                 try:
                     logging_service.warning(
                         "Gria %s failed (%s), retrying OpenRouter fallback %d/%d: %s",
                         active_model, _error_summary(e), attempts, max_fallbacks, fb,
                     )
-                    fb_llm = _make_llm(fb, for_fallback=True, reasoning_effort="low")
+                    fb_llm = _make_llm(
+                        fb,
+                        for_fallback=True,
+                        timeout=fb_timeout,
+                        reasoning_effort="low",
+                        http_client=fb_client,
+                    )
                     fb_exec = _create_agent(fb_llm)
-                    resp = fb_exec.invoke({"messages": msgs})
+                    resp = _invoke_with_deadline(
+                        lambda exec_=fb_exec: exec_.invoke({"messages": msgs}),
+                        timeout_seconds=fb_timeout,
+                        http_client=fb_client,
+                    )
                     if not _has_visible_ai_text(resp):
                         logging_service.warning("Gria OpenRouter fallback %s returned empty visible text", fb)
                         is_rate_limit = False
@@ -510,17 +573,25 @@ def invoke_with_fallback(
                     fe_l = str(fe).lower()
                     is_rate_limit = "429" in fe_l or "rate" in fe_l
                     logging_service.warning("Gria OpenRouter fallback %s also failed: %s", fb, _error_summary(fe))
+                finally:
+                    _close_quietly(fb_client)
         raise
 
 
-def invoke_report_explanation(prompt: str, *, max_seconds: float = 45.0) -> str | None:
+def invoke_report_explanation(
+    prompt: str,
+    *,
+    max_seconds: float = 45.0,
+    per_call_first: float = 18.0,
+    per_call_fallback: float = 14.0,
+) -> str | None:
     """Fast, single-turn LLM synthesis for county analysis & PDF reports (no ReAct tool loop).
 
     Uses ``reasoning.effort='low'`` with ``exclude=True`` and ``max_tokens=8192`` so
     reasoning-capable free models do not exhaust the output budget on hidden thinking.
-    Automatically retries without optional parameters on HTTP 400 and rotates across
-    independent free OpenRouter models (including non-tool chat models from the live
-    catalog) within ``max_seconds``.
+    Enforces a strict per-call wall-clock deadline (closing stalled OpenRouter keep-alive
+    sockets immediately), retries cleanly without optional parameters on HTTP 400, and
+    rotates across fast independent free models within ``max_seconds``.
     """
     if agent_executor is None:
         return None
@@ -537,23 +608,35 @@ def invoke_report_explanation(prompt: str, *, max_seconds: float = 45.0) -> str 
     messages = [SystemMessage(content=REPORT_SYSTEM_PROMPT), HumanMessage(content=prompt)]
 
     preferred = _get_working_report_model() or active_model
+    preferred_prefix = (preferred or "").split("/", 1)[0].lower()
+    # Try curated fast models first without an eager /models network call on the happy path;
+    # prefer independent provider namespaces right after the primary model.
+    curated_rest = [
+        m for m in REPORT_FALLBACK_MODELS if m != preferred and m.split("/", 1)[0].lower() != preferred_prefix
+    ] + [
+        m for m in REPORT_FALLBACK_MODELS if m != preferred and m.split("/", 1)[0].lower() == preferred_prefix
+    ]
     candidates: list[str] = []
-    for cand in [preferred, active_model, *_build_fallback_candidates(preferred, require_tools=False)]:
+    for cand in [preferred, active_model, *curated_rest]:
         if cand and cand not in candidates:
             candidates.append(cand)
         if len(candidates) >= MAX_REPORT_CANDIDATES:
             break
 
     is_rate_limit = False
-    for idx, model_id in enumerate(candidates):
+    catalog_expanded = False
+    idx = 0
+    while idx < len(candidates) and idx < MAX_REPORT_CANDIDATES:
+        model_id = candidates[idx]
         remaining = max_seconds - (time.monotonic() - started)
-        if idx > 0 and remaining < 4.0:
+        if idx > 0 and remaining < min(4.0, per_call_fallback):
             logging_service.warning("Gria report explanation budget (%.0fs) exhausted after %d attempts", max_seconds, idx)
             break
         if is_rate_limit and RATE_LIMIT_BACKOFF_SECONDS > 0:
             time.sleep(min(RATE_LIMIT_BACKOFF_SECONDS, 0.5))
-        per_call_cap = 22.0 if idx == 0 else 18.0
-        call_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), max(min(remaining, per_call_cap), 6.0))
+        per_call_cap = per_call_first if idx == 0 else per_call_fallback
+        call_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), max(min(remaining, per_call_cap), min(per_call_cap, 6.0)))
+        client = _new_http_client(call_timeout)
         try:
             direct_llm = _make_llm(
                 model_id,
@@ -561,8 +644,13 @@ def invoke_report_explanation(prompt: str, *, max_seconds: float = 45.0) -> str 
                 max_tokens=8192,
                 timeout=call_timeout,
                 reasoning_effort="low",
+                http_client=client,
             )
-            reply = direct_llm.invoke(messages)
+            reply = _invoke_with_deadline(
+                lambda llm_=direct_llm: llm_.invoke(messages),
+                timeout_seconds=call_timeout,
+                http_client=client,
+            )
             text = _extract_ai_text(reply)
             if text:
                 _remember_working_report_model(model_id)
@@ -580,16 +668,23 @@ def invoke_report_explanation(prompt: str, *, max_seconds: float = 45.0) -> str 
             # If the provider rejected optional reasoning/models fields with 400, retry once cleanly.
             if _is_param_rejection(exc):
                 rem_retry = max_seconds - (time.monotonic() - started)
-                if rem_retry >= 5.0:
+                if rem_retry >= min(5.0, per_call_fallback):
+                    retry_timeout = min(rem_retry, per_call_fallback)
+                    retry_client = _new_http_client(retry_timeout)
                     try:
                         plain_llm = _make_llm(
                             model_id,
                             for_fallback=True,
                             max_tokens=8192,
-                            timeout=min(rem_retry, 18.0),
+                            timeout=retry_timeout,
                             reasoning_effort=None,
+                            http_client=retry_client,
                         )
-                        reply = plain_llm.invoke(messages)
+                        reply = _invoke_with_deadline(
+                            lambda llm_=plain_llm: llm_.invoke(messages),
+                            timeout_seconds=retry_timeout,
+                            http_client=retry_client,
+                        )
                         text = _extract_ai_text(reply)
                         if text:
                             _remember_working_report_model(model_id)
@@ -599,8 +694,22 @@ def invoke_report_explanation(prompt: str, *, max_seconds: float = 45.0) -> str 
                         logging_service.warning(
                             "Gria report plain retry (%s) also failed: %s", model_id, _error_summary(retry_exc)
                         )
+                    finally:
+                        _close_quietly(retry_client)
             exc_l = summary.lower()
             is_rate_limit = "429" in exc_l or "rate" in exc_l
+        finally:
+            _close_quietly(client)
+
+        idx += 1
+        # Lazily append live OpenRouter catalog candidates only if curated models are exhausted.
+        if idx == len(candidates) and not catalog_expanded and idx < MAX_REPORT_CANDIDATES:
+            catalog_expanded = True
+            for live_cand in _build_fallback_candidates(preferred, require_tools=False):
+                if live_cand not in candidates:
+                    candidates.append(live_cand)
+                if len(candidates) >= MAX_REPORT_CANDIDATES:
+                    break
     return None
 
 
