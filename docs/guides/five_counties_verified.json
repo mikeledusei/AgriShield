@@ -1,0 +1,599 @@
+{
+  "counties": [
+    {
+      "county": "Turkana",
+      "period": "2023-02",
+      "description": "Northwestern Arid Pastoral ASAL \u2014 Peak 2023 Dry-Season Drought",
+      "raw": {
+        "county_name": "Turkana",
+        "period": "2023-02",
+        "rainfall_mm": 5.9,
+        "rain_previous_1": 7.1,
+        "rain_previous_2": 36.4,
+        "rain_normal": 18.53,
+        "temp_mean_c": 30.8,
+        "soil_moisture": 0.33,
+        "ndvi_lag1": 0.2663,
+        "ndvi_lag2": 0.2822,
+        "ndvi_lag3": 0.2794,
+        "ndvi_historical_mean": 0.3355,
+        "ndvi_historical_std": 0.0598,
+        "total_households": 164519,
+        "farming_households": 82450,
+        "crop_households": 26450,
+        "livestock_households": 74560,
+        "irrigation_households": 5890,
+        "accept_extrapolation": false
+      },
+      "derived": {
+        "county_name": "Turkana",
+        "period": "2023-02",
+        "rainfall_mm": 5.9,
+        "rain_3m_sum": 49.4,
+        "rainfall_anomaly": -12.63,
+        "temp_mean_c": 30.8,
+        "soil_moisture": 0.33,
+        "ndvi_lag1": 0.2663,
+        "ndvi_lag3": 0.2794,
+        "ndvi_roll3_mean": 0.275967,
+        "ndvi_roll3_std": 0.008488,
+        "ndvi_anomaly": -0.0692,
+        "forage_dryness_index": 0.6525,
+        "farming_ratio": 0.5012,
+        "livestock_share": 0.7381,
+        "irrigation_ratio": 0.0714,
+        "accept_extrapolation": false
+      },
+      "month_sin": 0.866025,
+      "month_cos": 0.5,
+      "dry_soil": 0.12,
+      "ndvi_drop": 1.1572,
+      "score": 99,
+      "band": "High",
+      "probability": 0.9884,
+      "top_shap": [
+        {
+          "feature": "rainfall_mm",
+          "label": "Rainfall this month",
+          "contribution": 2.749
+        },
+        {
+          "feature": "forage_dryness_index",
+          "label": "Forage dryness indicator",
+          "contribution": 2.004
+        },
+        {
+          "feature": "ndvi_anomaly",
+          "label": "Last month's greenness compared with normal",
+          "contribution": 0.817
+        }
+      ],
+      "csv_header": "county_name,period,ndvi_lag1,ndvi_lag3,ndvi_roll3_mean,ndvi_roll3_std,ndvi_anomaly,temp_mean_c,rainfall_mm,soil_moisture,rainfall_anomaly,rain_3m_sum,forage_dryness_index,farming_ratio,livestock_share,irrigation_ratio,accept_extrapolation",
+      "csv_row": "Turkana,2023-02,0.2663,0.2794,0.275967,0.008488,-0.0692,30.8,5.9,0.33,-12.63,49.4,0.6525,0.5012,0.7381,0.0714,false"
+    },
+    {
+      "county": "Kitui",
+      "period": "2024-10",
+      "description": "Eastern Semi-Arid Agropastoral \u2014 Late Dry Spell Before Short Rains",
+      "raw": {
+        "county_name": "Kitui",
+        "period": "2024-10",
+        "rainfall_mm": 21.9,
+        "rain_previous_1": 4.6,
+        "rain_previous_2": 8.5,
+        "rain_normal": 57.86,
+        "temp_mean_c": 25.69,
+        "soil_moisture": 0.42,
+        "ndvi_lag1": 0.3446,
+        "ndvi_lag2": 0.384,
+        "ndvi_lag3": 0.4317,
+        "ndvi_historical_mean": 0.4346,
+        "ndvi_historical_std": 0.1273,
+        "total_households": 262942,
+        "farming_households": 213890,
+        "crop_households": 204560,
+        "livestock_households": 168920,
+        "irrigation_households": 6450,
+        "accept_extrapolation": false
+      },
+      "derived": {
+        "county_name": "Kitui",
+        "period": "2024-10",
+        "rainfall_mm": 21.9,
+        "rain_3m_sum": 35.0,
+        "rainfall_anomaly": -35.96,
+        "temp_mean_c": 25.69,
+        "soil_moisture": 0.42,
+        "ndvi_lag1": 0.3446,
+        "ndvi_lag3": 0.4317,
+        "ndvi_roll3_mean": 0.386767,
+        "ndvi_roll3_std": 0.043616,
+        "ndvi_anomaly": -0.09,
+        "forage_dryness_index": 0.3689,
+        "farming_ratio": 0.8134,
+        "livestock_share": 0.4523,
+        "irrigation_ratio": 0.0302,
+        "accept_extrapolation": false
+      },
+      "month_sin": -0.866025,
+      "month_cos": 0.5,
+      "dry_soil": 0.03,
+      "ndvi_drop": 0.707,
+      "score": 67,
+      "band": "Elevated",
+      "probability": 0.6667,
+      "top_shap": [
+        {
+          "feature": "rainfall_mm",
+          "label": "Rainfall this month",
+          "contribution": 2.014
+        },
+        {
+          "feature": "ndvi_anomaly",
+          "label": "Last month's greenness compared with normal",
+          "contribution": 1.084
+        },
+        {
+          "feature": "ndvi_lag3",
+          "label": "Vegetation greenness three months ago",
+          "contribution": -0.734
+        }
+      ],
+      "csv_header": "county_name,period,ndvi_lag1,ndvi_lag3,ndvi_roll3_mean,ndvi_roll3_std,ndvi_anomaly,temp_mean_c,rainfall_mm,soil_moisture,rainfall_anomaly,rain_3m_sum,forage_dryness_index,farming_ratio,livestock_share,irrigation_ratio,accept_extrapolation",
+      "csv_row": "Kitui,2024-10,0.3446,0.4317,0.386767,0.043616,-0.09,25.69,21.9,0.42,-35.96,35.0,0.3689,0.8134,0.4523,0.0302,false"
+    },
+    {
+      "county": "Garissa",
+      "period": "2025-10",
+      "description": "Northeastern Pastoral & Riverine \u2014 Transitional Dry-Season Stress",
+      "raw": {
+        "county_name": "Garissa",
+        "period": "2025-10",
+        "rainfall_mm": 35.4,
+        "rain_previous_1": 16.3,
+        "rain_previous_2": 11.8,
+        "rain_normal": 49.08,
+        "temp_mean_c": 29.04,
+        "soil_moisture": 0.43,
+        "ndvi_lag1": 0.3736,
+        "ndvi_lag2": 0.4033,
+        "ndvi_lag3": 0.4434,
+        "ndvi_historical_mean": 0.4284,
+        "ndvi_historical_std": 0.0753,
+        "total_households": 141394,
+        "farming_households": 48712,
+        "crop_households": 9840,
+        "livestock_households": 45620,
+        "irrigation_households": 4120,
+        "accept_extrapolation": false
+      },
+      "derived": {
+        "county_name": "Garissa",
+        "period": "2025-10",
+        "rainfall_mm": 35.4,
+        "rain_3m_sum": 63.5,
+        "rainfall_anomaly": -13.68,
+        "temp_mean_c": 29.04,
+        "soil_moisture": 0.43,
+        "ndvi_lag1": 0.3736,
+        "ndvi_lag3": 0.4434,
+        "ndvi_roll3_mean": 0.406767,
+        "ndvi_roll3_std": 0.035029,
+        "ndvi_anomaly": -0.0548,
+        "forage_dryness_index": 0.3755,
+        "farming_ratio": 0.3445,
+        "livestock_share": 0.8226,
+        "irrigation_ratio": 0.0846,
+        "accept_extrapolation": false
+      },
+      "month_sin": -0.866025,
+      "month_cos": 0.5,
+      "dry_soil": 0.02,
+      "ndvi_drop": 0.7277,
+      "score": 37,
+      "band": "Moderate",
+      "probability": 0.3731,
+      "top_shap": [
+        {
+          "feature": "ndvi_anomaly",
+          "label": "Last month's greenness compared with normal",
+          "contribution": 0.762
+        },
+        {
+          "feature": "rain_3m_sum",
+          "label": "Total rainfall over 3 months",
+          "contribution": 0.666
+        },
+        {
+          "feature": "ndvi_lag3",
+          "label": "Vegetation greenness three months ago",
+          "contribution": -0.633
+        }
+      ],
+      "csv_header": "county_name,period,ndvi_lag1,ndvi_lag3,ndvi_roll3_mean,ndvi_roll3_std,ndvi_anomaly,temp_mean_c,rainfall_mm,soil_moisture,rainfall_anomaly,rain_3m_sum,forage_dryness_index,farming_ratio,livestock_share,irrigation_ratio,accept_extrapolation",
+      "csv_row": "Garissa,2025-10,0.3736,0.4434,0.406767,0.035029,-0.0548,29.04,35.4,0.43,-13.68,63.5,0.3755,0.3445,0.8226,0.0846,false"
+    },
+    {
+      "county": "Nakuru",
+      "period": "2025-12",
+      "description": "Rift Valley Mixed Breadbasket \u2014 Healthy Short-Rains Canopy",
+      "raw": {
+        "county_name": "Nakuru",
+        "period": "2025-12",
+        "rainfall_mm": 80.3,
+        "rain_previous_1": 47.6,
+        "rain_previous_2": 119.6,
+        "rain_normal": 67.27,
+        "temp_mean_c": 15.18,
+        "soil_moisture": 0.7,
+        "ndvi_lag1": 0.6505,
+        "ndvi_lag2": 0.6491,
+        "ndvi_lag3": 0.6495,
+        "ndvi_historical_mean": 0.5838,
+        "ndvi_historical_std": 0.0877,
+        "total_households": 616046,
+        "farming_households": 282850,
+        "crop_households": 261450,
+        "livestock_households": 189450,
+        "irrigation_households": 12450,
+        "accept_extrapolation": false
+      },
+      "derived": {
+        "county_name": "Nakuru",
+        "period": "2025-12",
+        "rainfall_mm": 80.3,
+        "rain_3m_sum": 247.5,
+        "rainfall_anomaly": 13.03,
+        "temp_mean_c": 15.18,
+        "soil_moisture": 0.7,
+        "ndvi_lag1": 0.6505,
+        "ndvi_lag3": 0.6495,
+        "ndvi_roll3_mean": 0.6497,
+        "ndvi_roll3_std": 0.000721,
+        "ndvi_anomaly": 0.0667,
+        "forage_dryness_index": 0.0,
+        "farming_ratio": 0.4591,
+        "livestock_share": 0.4202,
+        "irrigation_ratio": 0.044,
+        "accept_extrapolation": false
+      },
+      "month_sin": -0.0,
+      "month_cos": 1.0,
+      "dry_soil": 0.0,
+      "ndvi_drop": 0.0,
+      "score": 0,
+      "band": "Lower",
+      "probability": 0.0011,
+      "top_shap": [
+        {
+          "feature": "ndvi_anomaly",
+          "label": "Last month's greenness compared with normal",
+          "contribution": -2.301
+        },
+        {
+          "feature": "forage_dryness_index",
+          "label": "Forage dryness indicator",
+          "contribution": -2.118
+        },
+        {
+          "feature": "month_sin",
+          "label": "Time of year (sine)",
+          "contribution": -0.858
+        }
+      ],
+      "csv_header": "county_name,period,ndvi_lag1,ndvi_lag3,ndvi_roll3_mean,ndvi_roll3_std,ndvi_anomaly,temp_mean_c,rainfall_mm,soil_moisture,rainfall_anomaly,rain_3m_sum,forage_dryness_index,farming_ratio,livestock_share,irrigation_ratio,accept_extrapolation",
+      "csv_row": "Nakuru,2025-12,0.6505,0.6495,0.6497,0.000721,0.0667,15.18,80.3,0.7,13.03,247.5,0.0,0.4591,0.4202,0.044,false"
+    },
+    {
+      "county": "Nyeri",
+      "period": "2025-12",
+      "description": "Central Highlands Irrigated Belt \u2014 Lush Moisture & Vegetation",
+      "raw": {
+        "county_name": "Nyeri",
+        "period": "2025-12",
+        "rainfall_mm": 135.2,
+        "rain_previous_1": 74.8,
+        "rain_previous_2": 199.2,
+        "rain_normal": 92.04,
+        "temp_mean_c": 16.4,
+        "soil_moisture": 0.53,
+        "ndvi_lag1": 0.7344,
+        "ndvi_lag2": 0.6936,
+        "ndvi_lag3": 0.6748,
+        "ndvi_historical_mean": 0.683,
+        "ndvi_historical_std": 0.0502,
+        "total_households": 248050,
+        "farming_households": 168920,
+        "crop_households": 161450,
+        "livestock_households": 124560,
+        "irrigation_households": 21450,
+        "accept_extrapolation": false
+      },
+      "derived": {
+        "county_name": "Nyeri",
+        "period": "2025-12",
+        "rainfall_mm": 135.2,
+        "rain_3m_sum": 409.2,
+        "rainfall_anomaly": 43.16,
+        "temp_mean_c": 16.4,
+        "soil_moisture": 0.53,
+        "ndvi_lag1": 0.7344,
+        "ndvi_lag3": 0.6748,
+        "ndvi_roll3_mean": 0.700933,
+        "ndvi_roll3_std": 0.030469,
+        "ndvi_anomaly": 0.0514,
+        "forage_dryness_index": 0.0,
+        "farming_ratio": 0.681,
+        "livestock_share": 0.4355,
+        "irrigation_ratio": 0.127,
+        "accept_extrapolation": false
+      },
+      "month_sin": -0.0,
+      "month_cos": 1.0,
+      "dry_soil": 0.0,
+      "ndvi_drop": 0.0,
+      "score": 0,
+      "band": "Lower",
+      "probability": 0.0005,
+      "top_shap": [
+        {
+          "feature": "ndvi_anomaly",
+          "label": "Last month's greenness compared with normal",
+          "contribution": -1.981
+        },
+        {
+          "feature": "forage_dryness_index",
+          "label": "Forage dryness indicator",
+          "contribution": -1.854
+        },
+        {
+          "feature": "rainfall_mm",
+          "label": "Rainfall this month",
+          "contribution": -1.287
+        }
+      ],
+      "csv_header": "county_name,period,ndvi_lag1,ndvi_lag3,ndvi_roll3_mean,ndvi_roll3_std,ndvi_anomaly,temp_mean_c,rainfall_mm,soil_moisture,rainfall_anomaly,rain_3m_sum,forage_dryness_index,farming_ratio,livestock_share,irrigation_ratio,accept_extrapolation",
+      "csv_row": "Nyeri,2025-12,0.7344,0.6748,0.700933,0.030469,0.0514,16.4,135.2,0.53,43.16,409.2,0.0,0.681,0.4355,0.127,false"
+    }
+  ],
+  "training_ranges": {
+    "ndvi_lag1": [
+      0.161906,
+      0.827194
+    ],
+    "ndvi_lag3": [
+      0.161906,
+      0.827194
+    ],
+    "ndvi_roll3_mean": [
+      0.166462,
+      0.816705
+    ],
+    "ndvi_roll3_std": [
+      -0.004167,
+      0.212491
+    ],
+    "ndvi_anomaly": [
+      -0.254126,
+      0.354856
+    ],
+    "temp_mean_c": [
+      12.5448,
+      33.0952
+    ],
+    "rainfall_mm": [
+      -11.86,
+      636.06
+    ],
+    "soil_moisture": [
+      0.2862,
+      1.0038
+    ],
+    "rainfall_anomaly": [
+      -224.217522,
+      393.762022
+    ],
+    "rain_3m_sum": [
+      -25.664,
+      1392.064
+    ],
+    "forage_dryness_index": [
+      -0.037232,
+      1.898832
+    ],
+    "farming_ratio": [
+      0.005256,
+      0.844744
+    ],
+    "livestock_share": [
+      0.366806,
+      0.865694
+    ],
+    "irrigation_ratio": [
+      0.008732,
+      0.272268
+    ]
+  },
+  "features": [
+    {
+      "key": "ndvi_lag1",
+      "label": "Vegetation greenness last month",
+      "unit": "NDVI",
+      "group": "Vegetation",
+      "help": "Satellite NDVI for the month before the selected month (\u22121 to 1)."
+    },
+    {
+      "key": "ndvi_lag3",
+      "label": "Vegetation greenness three months ago",
+      "unit": "NDVI",
+      "group": "Vegetation",
+      "help": "Satellite NDVI from three months before the selected month."
+    },
+    {
+      "key": "ndvi_roll3_mean",
+      "label": "Average greenness over the previous 3 months",
+      "unit": "NDVI",
+      "group": "Vegetation",
+      "help": "Mean NDVI for the three months before the selected month."
+    },
+    {
+      "key": "ndvi_roll3_std",
+      "label": "Variation in greenness over the previous 3 months",
+      "unit": "NDVI",
+      "group": "Vegetation",
+      "help": "Sample standard deviation of NDVI over the previous three months."
+    },
+    {
+      "key": "ndvi_anomaly",
+      "label": "Last month's greenness compared with normal",
+      "unit": "NDVI difference",
+      "group": "Vegetation",
+      "help": "Last month's NDVI minus the county's historical mean NDVI, using the model's training baseline."
+    },
+    {
+      "key": "temp_mean_c",
+      "label": "Average temperature this month",
+      "unit": "\u00b0C",
+      "group": "Weather & soil",
+      "help": "Monthly mean temperature in degrees Celsius, matching the training source."
+    },
+    {
+      "key": "rainfall_mm",
+      "label": "Rainfall this month",
+      "unit": "mm",
+      "group": "Weather & soil",
+      "help": "Total rainfall for the selected month in millimetres."
+    },
+    {
+      "key": "soil_moisture",
+      "label": "Average soil moisture this month",
+      "unit": "m\u00b3/m\u00b3",
+      "group": "Weather & soil",
+      "help": "Monthly mean volumetric soil moisture as a fraction between 0 and 1, matching the training source."
+    },
+    {
+      "key": "rainfall_anomaly",
+      "label": "Rainfall compared with normal",
+      "unit": "mm difference",
+      "group": "Weather & soil",
+      "help": "This month's rainfall minus the county's training-period average for the same calendar month, in mm."
+    },
+    {
+      "key": "rain_3m_sum",
+      "label": "Total rainfall over 3 months",
+      "unit": "mm",
+      "group": "Weather & soil",
+      "help": "Rainfall in the selected month plus the two preceding months."
+    },
+    {
+      "key": "forage_dryness_index",
+      "label": "Forage dryness indicator",
+      "unit": "index",
+      "group": "Weather & soil",
+      "help": "The engineered indicator used in training: 0.5 \u00d7 positive NDVI drop in historical standard deviations + 0.5 \u00d7 max(0, 0.45 \u2212 soil moisture) \u00d7 (temperature / 25)."
+    },
+    {
+      "key": "farming_ratio",
+      "label": "Share of households farming",
+      "unit": "fraction",
+      "group": "County livelihoods",
+      "help": "Farming households divided by total households plus one, matching training. Enter a fraction, not a percentage."
+    },
+    {
+      "key": "livestock_share",
+      "label": "Share of crop and livestock activities that are livestock",
+      "unit": "fraction",
+      "group": "County livelihoods",
+      "help": "Livestock production households divided by crop plus livestock production households plus one."
+    },
+    {
+      "key": "irrigation_ratio",
+      "label": "Share of farming households using irrigation",
+      "unit": "fraction",
+      "group": "County livelihoods",
+      "help": "Irrigation households divided by farming households plus one."
+    }
+  ],
+  "importances": [
+    {
+      "feature": "ndvi_anomaly",
+      "importance_pct": 26.8,
+      "rank": 1
+    },
+    {
+      "feature": "forage_dryness_index",
+      "importance_pct": 15.3,
+      "rank": 2
+    },
+    {
+      "feature": "rain_3m_sum",
+      "importance_pct": 11.82,
+      "rank": 3
+    },
+    {
+      "feature": "rainfall_mm",
+      "importance_pct": 8.74,
+      "rank": 4
+    },
+    {
+      "feature": "ndvi_lag3",
+      "importance_pct": 7.47,
+      "rank": 5
+    },
+    {
+      "feature": "month_cos",
+      "importance_pct": 5.48,
+      "rank": 6
+    },
+    {
+      "feature": "month_sin",
+      "importance_pct": 4.08,
+      "rank": 7
+    },
+    {
+      "feature": "ndvi_roll3_mean",
+      "importance_pct": 3.67,
+      "rank": 8
+    },
+    {
+      "feature": "irrigation_ratio",
+      "importance_pct": 3.32,
+      "rank": 9
+    },
+    {
+      "feature": "livestock_share",
+      "importance_pct": 2.49,
+      "rank": 10
+    },
+    {
+      "feature": "ndvi_roll3_std",
+      "importance_pct": 2.46,
+      "rank": 11
+    },
+    {
+      "feature": "farming_ratio",
+      "importance_pct": 1.85,
+      "rank": 12
+    },
+    {
+      "feature": "temp_mean_c",
+      "importance_pct": 1.79,
+      "rank": 13
+    },
+    {
+      "feature": "ndvi_lag1",
+      "importance_pct": 1.63,
+      "rank": 14
+    },
+    {
+      "feature": "rainfall_anomaly",
+      "importance_pct": 1.62,
+      "rank": 15
+    },
+    {
+      "feature": "soil_moisture",
+      "importance_pct": 1.49,
+      "rank": 16
+    }
+  ]
+}
