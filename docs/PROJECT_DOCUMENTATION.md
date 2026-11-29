@@ -29,6 +29,6 @@ reviewed document text, serves historical county views, and generates
 capability-protected snapshot reports and PDFs. A missing, unreadable or hash-mismatched
 model artifact makes scoring unavailable (503) rather than substituted. Unsafe legacy
 endpoints have been removed from the API router (returning 404).
-Optional external services — NVIDIA NIM for Gria and Open-Meteo for live
+Optional external services — OpenRouter for Gria and Open-Meteo for live
 weather — degrade to a labelled unavailable state rather than a fabricated one, and are
 not exercised by the test suite, which runs fully offline.

@@ -33,17 +33,19 @@ services:
         value: "True"
       - key: AI_RATE_LIMIT_PER_MINUTE
         value: "20"
-      - key: NVIDIA_MODEL
-        value: nvidia/llama-3.1-nemotron-nano-8b-v1
+      - key: OPENROUTER_MODEL
+        value: google/gemma-4-26b-a4b-it:free
       # --- Must be set in Render Dashboard (sync: false) ---
       - key: CORS_ORIGINS
         sync: false
       - key: DATABASE_URL
         sync: false
-      - key: NVIDIA_API_KEY
+      - key: OPENROUTER_API_KEY
         sync: false
-      - key: NVIDIA_BASE_URL
-        value: https://integrate.api.nvidia.com/v1
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_APP_NAME
+        value: AgriShield Gria
       # --- Generated once on first deploy ---
       - key: SECRET_KEY
         generateValue: true

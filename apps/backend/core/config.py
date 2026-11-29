@@ -57,10 +57,13 @@ class Settings(BaseSettings):
 
     LOG_LEVEL: str = "INFO"
 
-    NVIDIA_API_KEY: str = ""
-    NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
-    # mistral-large-4 is timing out on Render (60s ReadTimeout in your logs) → use faster 12B nano that finishes in <15s
-    NVIDIA_MODEL: str = "nvidia/llama-3.1-nemotron-nano-8b-v1"
+    OPENROUTER_API_KEY: str = ""
+    # OpenAI-compatible base URL (chat completions live at https://openrouter.ai/api/v1/chat/completions)
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+    # Fast, lightweight, free tool-calling MoE model on OpenRouter (3.8B active params, 14 providers)
+    OPENROUTER_MODEL: str = "google/gemma-4-26b-a4b-it:free"
+    OPENROUTER_SITE_URL: str = "https://agrishield-kenya.streamlit.app"
+    OPENROUTER_APP_NAME: str = "AgriShield Gria"
     LLM_TIMEOUT_SECONDS: int = 30
     AI_RATE_LIMIT_PER_MINUTE: int = 0
 
