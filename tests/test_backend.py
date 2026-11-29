@@ -712,3 +712,96 @@ def test_gria_openrouter_live_catalog_filters_to_free_tool_models(monkeypatch):
     assert seen["headers"]["Authorization"] == "Bearer sk-or-v1-live-test-token"
     assert models == ["google/gemma-4-26b-a4b-it:free", "openrouter/free"]
 
+
+def test_gria_report_explanation_uses_direct_llm_not_react_tools(monkeypatch):
+    """Report explanations bypass ReAct tool loops to avoid multi-turn latency."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    called = {"direct": 0, "react": 0, "max_tokens": None}
+
+    class FakeDirectLLM:
+        def invoke(self, messages):
+            called["direct"] += 1
+            assert messages[0].content == gria_agent.REPORT_SYSTEM_PROMPT
+            return AIMessage(content="### Summary\n- **Score** is a vegetation-stress proxy.")
+
+    class TrapReactAgent:
+        def invoke(self, data):
+            called["react"] += 1
+            raise AssertionError("ReAct tool loop should not run for report explanations")
+
+    def fake_make_llm(model_name, **kwargs):
+        called["max_tokens"] = kwargs.get("max_tokens")
+        return FakeDirectLLM()
+
+    monkeypatch.setattr(gria_agent, "llm", object())
+    monkeypatch.setattr(gria_agent, "agent_executor", TrapReactAgent())
+    monkeypatch.setattr(gria_agent, "_make_llm", fake_make_llm)
+
+    text = gria_agent.invoke_report_explanation("Evidence JSON: {}")
+    assert called["direct"] == 1
+    assert called["react"] == 0
+    assert called["max_tokens"] == 900
+    assert "vegetation-stress proxy" in text
+
+
+def test_assessment_pdf_includes_signals_formatted_gria_and_measurements(api, example):
+    """Upgraded PDF renders KPI strip, environmental signals, formatted Gria markdown, and measurements."""
+    import io
+    from unittest.mock import patch
+
+    import pdfplumber
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    class FakeAgent:
+        def invoke(self, data):
+            return {
+                "messages": [
+                    AIMessage(
+                        content="### Field outlook\n- **Verify pasture** with local extension officers.\n- Check KMD advisories."
+                    )
+                ]
+            }
+
+    scored = api.post("/api/v1/predictions/from-inputs", json=example).json()
+    payload = {
+        "inputs": example,
+        "expected_model_sha256": scored["model_sha256"],
+        "expected_probability": scored["model_probability"],
+        "include_gria": True,
+        "measurements": {"rainfall_mm": 95.0, "temp_mean_c": 23.2},
+    }
+    with patch.object(gria_agent, "agent_executor", FakeAgent()), patch.object(gria_agent, "llm", None):
+        snap_resp = api.post("/api/v1/reports/assessments", json=payload)
+    assert snap_resp.status_code == 201, snap_resp.text
+    snap = snap_resp.json()
+    pdf_resp = api.get(
+        f"/api/v1/reports/assessments/{snap['id']}/pdf",
+        headers={"X-Report-Token": snap["access_token"]},
+    )
+    assert pdf_resp.status_code == 200
+    with pdfplumber.open(io.BytesIO(pdf_resp.content)) as doc:
+        text = "\n".join(page.extract_text() or "" for page in doc.pages)
+    assert "Key environmental signals" in text
+    assert "Field outlook" in text
+    assert "###" not in text
+    assert "**Verify pasture**" not in text
+    assert "Verify pasture" in text
+    assert "Submitted raw measurements" in text
+    assert ("Raises stress" in text) or ("Lowers stress" in text)
+
+    # History endpoint also preserves include_gria and raw measurements in saved records & PDFs.
+    hkey = api.post("/api/v1/history/key").json()["key"]
+    with patch.object(gria_agent, "agent_executor", FakeAgent()), patch.object(gria_agent, "llm", None):
+        hist_save = api.post("/api/v1/history/assessments", headers={"X-History-Key": hkey}, json=payload)
+    assert hist_save.status_code == 201, hist_save.text
+    assert hist_save.json()["has_analysis"] is True
+    rid = hist_save.json()["id"]
+    listed = api.get("/api/v1/history/records", headers={"X-History-Key": hkey}).json()["records"]
+    assert listed[0]["id"] == rid and listed[0]["has_analysis"] is True
+    hist_pdf = api.get(f"/api/v1/history/records/{rid}/pdf", headers={"X-History-Key": hkey})
+    assert hist_pdf.status_code == 200 and hist_pdf.content.startswith(b"%PDF")
+
+

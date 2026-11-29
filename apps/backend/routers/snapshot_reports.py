@@ -28,6 +28,7 @@ class SnapshotRequest(BaseModel):
     expected_model_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
     expected_probability: float = Field(ge=0, le=1, allow_inf_nan=False)
     include_gria: bool = False
+    measurements: dict[str, float | int | bool] | None = None
 
 
 class HistoricalSnapshotRequest(BaseModel):
@@ -51,7 +52,7 @@ def create_snapshot(req: SnapshotRequest, request: Request, response: Response, 
     if req.include_gria:
         enforce_ai_quota(request, user)
         evidence = manual_evidence(req.inputs, req.expected_model_sha256, req.expected_probability)
-        result = evidence['assessment']
+        result = dict(evidence['assessment'])
         result['report_analysis'] = explain_evidence(evidence)
         result['data_source'] = evidence['source_note']
     else:
@@ -60,6 +61,8 @@ def create_snapshot(req: SnapshotRequest, request: Request, response: Response, 
             raise HTTPException(status_code=409, detail='The model changed. Re-run the assessment before creating a report.')
         if abs(result['model_probability'] - req.expected_probability) > 1e-12:
             raise HTTPException(status_code=409, detail='The result changed. Re-run the assessment before creating a report.')
+    if req.measurements:
+        result['measurements'] = req.measurements
     return save_snapshot(result, response, db)
 
 
