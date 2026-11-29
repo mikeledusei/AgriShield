@@ -7,29 +7,27 @@ of reporting green on a broken release.
 """
 from fastapi import APIRouter, Response, status
 from schemas.pydantic_models import HealthResponse
-from services.health_service import build_health_report
+from services.health_service import build_health_report, build_liveness_report
 
 router = APIRouter(tags=['Health'])
 
 
 @router.get('/health', response_model=HealthResponse)
 def health_check():
-    """Liveness: fast check that also reports model/db/gria status.
+    """Liveness: fast check that reports cached model/db/gria status without heavy probes.
 
-    Kept cheap — no smoke inference, just cached state — so dashboards polling
-    every few seconds see 'model unavailable' immediately instead of forever.
-    Use /health/ready for the full 503-gated probe (smoke test + Neon ping).
+    No smoke inference or DB reflection runs here, so dashboard reruns and liveness
+    polls stay cheap. Use /health/ready for the full 503-gated probe.
     """
-    from services.health_service import build_health_report
     try:
-        report = build_health_report()
+        report = build_liveness_report()
         return HealthResponse(
             status='ok',
             services=report.services,
-            model_loaded=report.services.get('ml_engine') not in (None, 'unavailable'),
+            model_loaded=report.model_loaded,
             model_name=report.services.get('ml_engine', 'unavailable'),
-            gria_available=str(report.services.get('gria_ai','')).startswith('configured'),
-            database_connected=report.services.get('database') == 'connected (Neon)',
+            gria_available=str(report.services.get('gria_ai', '')).startswith('configured'),
+            database_connected=report.database_connected,
             problems=report.problems,
         )
     except Exception:
@@ -47,9 +45,9 @@ def readiness(response: Response):
     return HealthResponse(
         status='ready' if report.ready else 'degraded',
         services=report.services,
-        model_loaded=report.services.get('ml_engine') not in (None, 'unavailable'),
+        model_loaded=report.model_loaded,
         model_name=report.services.get('ml_engine', 'unavailable'),
-        gria_available=str(report.services.get('gria_ai','')).startswith('configured'),
-        database_connected=report.services.get('database') == 'connected',
+        gria_available=str(report.services.get('gria_ai', '')).startswith('configured'),
+        database_connected=report.database_connected,
         problems=report.problems,
     )

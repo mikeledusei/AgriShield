@@ -20,6 +20,8 @@ REQUIRED_TABLES = ("counties", "assessment_report_snapshots", "assessment_histor
 class HealthReport:
     services: dict[str, str] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
+    model_loaded: bool = False
+    database_connected: bool = False
 
     @property
     def ready(self) -> bool:
@@ -34,24 +36,24 @@ def _midpoint_ranges() -> dict[str, float]:
     }
 
 
-def check_model(services: dict[str, str], problems: list[str]) -> None:
+def check_model(services: dict[str, str], problems: list[str]) -> bool:
     engine_ = get_engine()
     if engine_.model is None or not engine_.feature_cols:
         services["ml_engine"] = "unavailable"
         problems.append("the trained model is not loaded")
-        return
+        return False
 
     expected = engine_._expected_model_sha256()
     if settings.REQUIRE_MODEL_HASH and expected and engine_.model_sha256 != expected:
         services["ml_engine"] = "artifact hash mismatch"
         problems.append("the loaded model does not match the recorded artifact hash")
-        return
+        return False
 
     missing = sorted(set(engine_.feature_cols) - set(TRAINING_RANGES) - {"month_sin", "month_cos"})
     if missing:
         services["ml_engine"] = f"missing training ranges: {', '.join(missing)}"
         problems.append("training ranges are missing for part of the feature contract")
-        return
+        return False
     try:
         vector = _midpoint_ranges()
         vector["month_sin"], vector["month_cos"] = 0.0, 1.0
@@ -62,7 +64,7 @@ def check_model(services: dict[str, str], problems: list[str]) -> None:
     except Exception:
         services["ml_engine"] = "smoke inference failed"
         problems.append("the model could not score a probe row")
-        return
+        return False
 
     services["ml_engine"] = engine_.model_name
     services["historical_data"] = (
@@ -71,46 +73,77 @@ def check_model(services: dict[str, str], problems: list[str]) -> None:
     if not engine_.county_history:
         problems.append("no packaged historical feature rows are loaded")
     services["model_artifact_sha256"] = (engine_.model_sha256 or "unknown")[:12]
+    return True
 
 
-def check_database(services: dict[str, str], problems: list[str]) -> None:
+def check_database(services: dict[str, str], problems: list[str]) -> bool:
     if engine is None:
-        services["database"] = "not configured (Neon DATABASE_URL missing)"
+        services["database"] = "not configured"
         problems.append("DATABASE_URL is not configured — set Neon pooled URL")
-        return
+        return False
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
             existing = set(inspect(connection).get_table_names())
     except Exception:
         services["database"] = "unreachable"
-        problems.append("Neon database is unreachable — check DATABASE_URL and network")
-        return
+        problems.append("Database is unreachable — check DATABASE_URL and network")
+        return False
     missing = [table for table in REQUIRED_TABLES if table not in existing]
     if missing:
         services["database"] = "missing tables: " + ", ".join(missing)
         problems.append("database migrations have not been applied (run alembic upgrade head)")
-        return
-    services["database"] = "connected (Neon)"
+        return False
+    services["database"] = "connected"
+    return True
 
 
 def check_configuration(services: dict[str, str], problems: list[str]) -> None:
-    services["database_provider"] = "Neon PostgreSQL"
+    if engine is not None and engine.url.drivername.startswith("sqlite"):
+        services["database_provider"] = "SQLite (local)"
+    else:
+        services["database_provider"] = "Neon PostgreSQL"
     services["redis"] = "configured (not checked)" if settings.REDIS_URL else "not configured"
     services["auth_mode"] = "public (anonymous) — no Supabase"
 
 
-def build_health_report() -> HealthReport:
-    report = HealthReport()
-    check_model(report.services, report.problems)
-    check_database(report.services, report.problems)
-    check_configuration(report.services, report.problems)
-
+def _add_gria_status(services: dict[str, str]) -> None:
     from agents.gria_agent import active_model, agent_executor
 
     # Always report Gria as ready — local summary works without an NVIDIA key
     if agent_executor is not None:
-        report.services["gria_ai"] = f"configured ({active_model})"
+        services["gria_ai"] = f"configured ({active_model})"
     else:
-        report.services["gria_ai"] = "ready (local summary, no API key needed)"
+        services["gria_ai"] = "ready (local summary, no API key needed)"
+
+
+def build_liveness_report() -> HealthReport:
+    """Fast, side-effect-free liveness snapshot (no smoke inference or DB reflection)."""
+    report = HealthReport()
+    engine_ = get_engine()
+    if engine_.model is not None and engine_.feature_cols:
+        report.services["ml_engine"] = engine_.model_name
+        report.model_loaded = True
+    else:
+        report.services["ml_engine"] = "unavailable"
+        report.problems.append("the trained model is not loaded")
+
+    if engine is not None:
+        report.services["database"] = "configured"
+        report.database_connected = True
+    else:
+        report.services["database"] = "not configured"
+        report.problems.append("DATABASE_URL is not configured — set Neon pooled URL")
+
+    check_configuration(report.services, report.problems)
+    _add_gria_status(report.services)
+    return report
+
+
+def build_health_report() -> HealthReport:
+    report = HealthReport()
+    report.model_loaded = check_model(report.services, report.problems)
+    report.database_connected = check_database(report.services, report.problems)
+    check_configuration(report.services, report.problems)
+    _add_gria_status(report.services)
     return report

@@ -161,7 +161,21 @@ def test_readiness_fails_when_the_model_cannot_score(api, monkeypatch):
     monkeypatch.setattr(engine, "feature_cols", [])
     report = health_service.build_health_report()
     assert report.ready is False
+    assert report.model_loaded is False
     assert any("model" in problem for problem in report.problems)
+
+
+def test_readiness_marks_model_unloaded_on_hash_mismatch(api, monkeypatch):
+    """A hash mismatch must set model_loaded=False on /health/ready."""
+    from services.prediction_service import get_engine
+
+    engine = get_engine()
+    monkeypatch.setattr(engine, "model_sha256", "0" * 64)
+    response = api.get("/api/v1/health/ready")
+    assert response.status_code == 503
+    body = response.json()
+    assert body["model_loaded"] is False
+    assert body["services"]["ml_engine"] == "artifact hash mismatch"
 
 
 def test_readiness_reports_missing_migrations(monkeypatch):
