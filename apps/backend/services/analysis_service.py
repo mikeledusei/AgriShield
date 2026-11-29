@@ -172,12 +172,11 @@ def explain_evidence(evidence: dict, use_ai: bool = True) -> dict:
 
     # Always build a good local version first — this is what we return if AI is off or fails
     local_text = _local_gria_text(evidence)
-    fallback = {"mode": "summary", "text": local_text}
 
-    if not use_ai or gria_agent.agent_executor is None:
-        # Still return a successful response — frontend will show it as Gria, not as an error
-        # Mark mode as 'summary' so UI can show the right badge, but it's not a failure
-        return fallback
+    if not use_ai:
+        return {"mode": "summary", "text": local_text, "fallback_reason": "ai_disabled"}
+    if gria_agent.agent_executor is None:
+        return {"mode": "summary", "text": local_text, "fallback_reason": "ai_not_configured"}
 
     compact = gria_agent._compact_chat_evidence(evidence)
     prompt = (
@@ -198,4 +197,4 @@ def explain_evidence(evidence: dict, use_ai: bool = True) -> dict:
             return {"mode": "ai", "text": text[:12000]}
     except Exception:
         logging_service.exception("Gria evidence analysis failed")
-    return fallback
+    return {"mode": "summary", "text": local_text, "fallback_reason": "ai_unavailable"}

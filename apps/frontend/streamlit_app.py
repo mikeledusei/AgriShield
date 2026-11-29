@@ -161,7 +161,14 @@ def show_shap(explanation, key):
 
 def show_analysis(analysis):
     is_ai = analysis.get('mode') == 'ai'
-    st.markdown('#### 🤖 Gria’s explanation' if is_ai else '#### 🌱 Gria’s summary (offline-ready)')
+    reason = analysis.get('fallback_reason')
+    if is_ai:
+        st.markdown('#### 🤖 Gria’s explanation')
+    elif reason == 'ai_unavailable':
+        st.markdown('#### 🌱 Gria’s summary (temporary fallback)')
+        st.info('Live Gria AI was temporarily busy or rate-limited by the upstream provider, so this local backend summary is shown instead. Click analyze again in a moment to retry live AI.')
+    else:
+        st.markdown('#### 🌱 Gria’s summary (offline-ready)')
     st.markdown(analysis['text'])
     st.caption('AI-generated text can contain mistakes; verify decisions with a local expert.' if is_ai else 'Generated locally from your score + SHAP — no external AI call needed. Verify with a local expert.')
 

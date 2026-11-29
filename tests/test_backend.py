@@ -748,14 +748,78 @@ def test_gria_report_explanation_uses_direct_llm_not_react_tools(monkeypatch):
     monkeypatch.setattr(gria_agent, "agent_executor", TrapReactAgent())
     monkeypatch.setattr(gria_agent, "_make_llm", fake_make_llm)
     monkeypatch.setattr(gria_agent, "_fetch_available_models", lambda: [])
+    monkeypatch.setattr(gria_agent, "_last_working_report_model", None)
 
     text = gria_agent.invoke_report_explanation("Evidence JSON: {}")
     assert called["direct"] == 2
     assert called["react"] == 0
-    assert called["max_tokens"] == 2048
+    assert called["max_tokens"] == 8192
     assert called["reasoning_effort"] == "low"
     assert "vegetation-stress proxy" in text
     assert "internal thought" not in text
+
+
+def test_historical_analyze_recovers_from_400_and_think_tags_and_caches_healthy_model(api, monkeypatch):
+    """Historical explorer Gria analysis must recover from 400/empty/<think> and never drop to offline prematurely."""
+    from agents import gria_agent
+    from core.config import settings
+    from langchain_core.messages import AIMessage
+
+    # openrouter/free omits static edge fallback models so a retired slug cannot poison the router with 400.
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or-v1-live-test-token")
+    router_llm = gria_agent._make_llm("openrouter/free", reasoning_effort="low")
+    assert "models" not in router_llm.extra_body
+    assert router_llm.extra_body["reasoning"] == {"effort": "low", "exclude": True}
+    assert router_llm.max_tokens == 8192
+
+    calls: list[tuple[str, str | None]] = []
+
+    class SequenceLLM:
+        def __init__(self, model_name, reasoning_effort):
+            self.model_name = model_name
+            self.reasoning_effort = reasoning_effort
+
+        def invoke(self, messages):
+            calls.append((self.model_name, self.reasoning_effort))
+            # First candidate rejects reasoning parameter with HTTP 400; plain retry returns unclosed <think>.
+            if self.model_name == "openrouter/free" and self.reasoning_effort is not None:
+                raise RuntimeError("Error code: 400 - reasoning parameter not supported")
+            if self.model_name == "openrouter/free" and self.reasoning_effort is None:
+                return AIMessage(content="<think>still thinking when max tokens hit")
+            # Next fallback returns inline <think> + real analysis.
+            return AIMessage(
+                content="<think>checking rainfall and NDVI</think>\nTurkana (2025-12) shows low vegetation stress."
+            )
+
+    monkeypatch.setattr(gria_agent, "active_model", "openrouter/free")
+    monkeypatch.setattr(gria_agent, "llm", object())
+    monkeypatch.setattr(gria_agent, "agent_executor", object())
+    monkeypatch.setattr(gria_agent, "_last_working_report_model", None)
+    monkeypatch.setattr(gria_agent, "_fetch_available_models", lambda **kw: [])
+    monkeypatch.setattr(
+        gria_agent,
+        "_make_llm",
+        lambda name, **kw: SequenceLLM(name, kw.get("reasoning_effort")),
+    )
+
+    resp = api.post("/api/v1/gria/analyze", json={"county_name": "Turkana", "month": "2025-12"})
+    assert resp.status_code == 200, resp.text
+    analysis = resp.json()["analysis"]
+    assert analysis["mode"] == "ai"
+    assert "Turkana (2025-12) shows low vegetation stress." in analysis["text"]
+    assert "<think>" not in analysis["text"]
+    # First tried openrouter/free with reasoning, retried plain on 400, then rotated to next healthy free model.
+    assert calls[0] == ("openrouter/free", "low")
+    assert calls[1] == ("openrouter/free", None)
+    assert len(calls) == 3
+    winning_model = calls[2][0]
+
+    # Second click goes straight to the cached healthy model in 1 call.
+    calls.clear()
+    resp2 = api.post("/api/v1/gria/analyze", json={"county_name": "Nakuru", "month": "2025-12"})
+    assert resp2.status_code == 200
+    assert resp2.json()["analysis"]["mode"] == "ai"
+    assert calls == [(winning_model, "low")]
 
 
 def test_assessment_pdf_includes_signals_formatted_gria_and_measurements(api, example):
