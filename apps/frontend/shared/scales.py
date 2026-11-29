@@ -4,6 +4,9 @@ Mirrors ``apps/backend/core/scales.py``. The dashboard is a thin HTTP client, so
 it cannot import the backend package; ``tests/test_scales.py`` asserts the two
 definitions stay identical. Change both together.
 """
+from pathlib import Path
+
+_LOADED_MTIME_NS = Path(__file__).stat().st_mtime_ns
 
 BAND_THRESHOLDS = ((25, "Lower"), (50, "Moderate"), (75, "Elevated"))
 TOP_BAND = "High"

@@ -13,10 +13,14 @@ renders. See ``docs/MAP_DESIGN.md``.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import streamlit as st
 
 from shared.map_data import load_geojson, normalize_county_name
 from shared.scales import BAND_COLORS, BAND_ORDER
+
+_LOADED_MTIME_NS = Path(__file__).stat().st_mtime_ns
 
 # Colours for a value scale that is not a score band (reported yields, weather).
 VALUE_SCALE = [[0.0, '#e9f0e2'], [0.25, '#c3d8a8'], [0.5, '#e8d79a'], [0.75, '#d29a63'], [1.0, '#a9553d']]

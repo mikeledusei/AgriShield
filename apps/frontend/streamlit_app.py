@@ -2,18 +2,70 @@
 import base64
 import csv
 import html
+import importlib
 import io
+import sys
 from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from shared.api_client import APIError, ConfigurationError, get_client
-from shared.county_map import county_map, legend_scores, map_caption
-from shared.map_data import county_centroids, normalize_county_name
-from shared.scales import BAND_COLORS, BAND_ORDER
 
 st.set_page_config(page_title="AgriShield | Agricultural intelligence", page_icon="🌿", layout="wide", initial_sidebar_state="expanded")
+
+
+def _reload_stale_shared_modules() -> None:
+    """Reload local ``shared.*`` modules after an in-place git pull (e.g. Streamlit Cloud).
+
+    Streamlit Community Cloud pulls repository updates without restarting the Python
+    interpreter when requirements are unchanged, leaving previously imported ``shared.*``
+    modules pinned in ``sys.modules`` to stale code and causing ``ImportError`` when new
+    helpers are imported. Checking each module's recorded mtime reloads only when the
+    source on disk changed.
+    """
+    def _needs_reload(mod) -> bool:
+        mod_file = getattr(mod, "__file__", None)
+        if not mod_file:
+            return False
+        try:
+            mtime = Path(mod_file).stat().st_mtime_ns
+        except OSError:
+            return False
+        return getattr(mod, "_LOADED_MTIME_NS", None) != mtime
+
+    reloaded_any = False
+    map_chain_dirty = False
+    for name in ("shared.scales", "shared.map_data", "shared.county_map"):
+        mod = sys.modules.get(name)
+        if mod is None:
+            continue
+        if map_chain_dirty or _needs_reload(mod):
+            try:
+                importlib.reload(mod)
+            except Exception:
+                sys.modules.pop(name, None)
+            map_chain_dirty = True
+            reloaded_any = True
+
+    api_mod = sys.modules.get("shared.api_client")
+    if api_mod is not None and _needs_reload(api_mod):
+        try:
+            importlib.reload(api_mod)
+        except Exception:
+            sys.modules.pop("shared.api_client", None)
+        reloaded_any = True
+
+    if reloaded_any:
+        st.cache_data.clear()
+
+
+_reload_stale_shared_modules()
+
+from shared.api_client import APIError, ConfigurationError, get_client  # noqa: E402
+from shared.county_map import county_map, legend_scores, map_caption  # noqa: E402
+from shared.map_data import county_centroids, normalize_county_name  # noqa: E402
+from shared.scales import BAND_COLORS, BAND_ORDER  # noqa: E402
+
 ASSETS = Path(__file__).resolve().parent / "assets"
 try:
     client = get_client()

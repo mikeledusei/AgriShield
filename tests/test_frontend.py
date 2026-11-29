@@ -768,3 +768,39 @@ def test_gria_quick_chip_triggers_backend_reply(api):
         assert msgs[0]["role"] == "user"
         assert msgs[1]["role"] == "assistant"
         assert "Edusei Mikel Lisamba" in msgs[1]["content"]
+
+
+def test_stale_shared_modules_are_reloaded_on_hot_update(api):
+    """Simulates Streamlit Cloud pulling new code over stale sys.modules['shared.map_data']."""
+    import types
+
+    from streamlit.testing.v1 import AppTest
+
+    class ResponseAdapter:
+        def __init__(self, response):
+            self.response = response
+            self.ok = response.is_success
+            self.status_code = response.status_code
+            self.content = response.content
+            self.headers = response.headers
+
+        def json(self):
+            return self.response.json()
+
+    def bridge(method, url, **kwargs):
+        kwargs.pop("timeout", None)
+        return ResponseAdapter(api.request(method, "/api/v1" + url.split("/api/v1", 1)[1], **kwargs))
+
+    # Inject a stale pre-update module (no normalize_county_name, no _LOADED_MTIME_NS).
+    stale = types.ModuleType("shared.map_data")
+    stale.__file__ = str(ROOT / "apps/frontend/shared/map_data.py")
+    stale.county_centroids = lambda: {}
+    sys.modules["shared.map_data"] = stale
+
+    with patch("shared.api_client.requests.request", side_effect=bridge):
+        dashboard = AppTest.from_file(str(ROOT / "apps/frontend/streamlit_app.py"), default_timeout=60).run()
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+    import shared.map_data as reloaded_map_data
+    assert hasattr(reloaded_map_data, "normalize_county_name")
+    assert reloaded_map_data.normalize_county_name("Elgeyo-Marakwet") == "Elgeyo Marakwet"

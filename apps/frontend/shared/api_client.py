@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 import requests
 
+_LOADED_MTIME_NS = Path(__file__).stat().st_mtime_ns
 FRONTEND_DIR = Path(__file__).resolve().parents[1]
 ENV_FILE = FRONTEND_DIR / ".env"
 
