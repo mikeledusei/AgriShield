@@ -394,7 +394,7 @@ if page == 'Overview':
     st.subheader('A clearer view of the land')
     st.markdown('<p class="intro">Explore the tools designed to help you understand the signals behind changing conditions.</p>', unsafe_allow_html=True)
     cards = st.columns(3)
-    for col, icon, title, desc in zip(cards, ['🌾', '🗺️', '✦'], ['Assess your observations', 'Explore historical patterns', 'Ask Gria'], ['Enter your own measurements and receive a model score.', 'Compare the project’s historical county data for a selected month.', 'Ask questions about a selected historical county assessment.'], strict=False):
+    for col, icon, title, desc in zip(cards, ['🌾', '🗺️', '✦'], ['Assess your observations', 'Explore historical patterns', 'Ask Gria'], ['Enter your own measurements and receive a model score.', 'Compare the project’s historical county data for a selected month.', 'Chat freely on Kenyan agriculture, crops & livestock, or attach optional county evidence.'], strict=False):
         with col:
             st.markdown(f'<div class="feature-card"><div class="icon">{icon}</div><strong>{title}</strong><span>{desc}</span></div>', unsafe_allow_html=True)
     st.write('')
@@ -888,8 +888,12 @@ elif page == 'History':
                 else:
                     chat_choices = {
                         c['id']: (
-                            f"{c.get('county_name') or 'Kenya'} · {c.get('month') or 'n/a'} · "
-                            f"{c.get('message_count', 0)} messages · saved {str(c.get('created_at', ''))[:10]}"
+                            (
+                                f"{c['county_name']} · {c['month']}"
+                                if c.get('county_name') and c.get('month')
+                                else "General agriculture"
+                            )
+                            + f" · {c.get('message_count', 0)} messages · saved {str(c.get('created_at', ''))[:10]}"
                         )
                         for c in chats
                     }
@@ -900,10 +904,15 @@ elif page == 'History':
                     )
                     loaded_chat = api(client.get_gria_chat, st.session_state.history_key, selected_chat)
                     if loaded_chat:
-                        chat_county = loaded_chat.get('county_name') or 'Kenya'
-                        chat_month = loaded_chat.get('month') or 'n/a'
+                        chat_county = loaded_chat.get('county_name')
+                        chat_month = loaded_chat.get('month')
                         chat_saved = loaded_chat.get('saved_at') or loaded_chat.get('created_at') or ''
-                        st.caption(f"{chat_county} County · {chat_month} · saved {chat_saved}")
+                        ctx_caption = (
+                            f"{chat_county} County · {chat_month}"
+                            if chat_county and chat_month
+                            else "General agriculture (no county evidence attached)"
+                        )
+                        st.caption(f"{ctx_caption} · saved {chat_saved}")
                         for msg in loaded_chat.get('messages', []):
                             speaker = 'You' if msg.get('role') == 'user' else 'Gria'
                             st.markdown(f"**{speaker}:** {msg.get('content', '')}")
@@ -938,6 +947,9 @@ else:
     .gria-topbar-sub {
         color: #5f7464; font-size: 0.9rem; margin: 4px 0 0;
     }
+    .gria-status-group {
+        display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
     .gria-status-pill {
         display: inline-flex; align-items: center; gap: 7px;
         padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
@@ -947,10 +959,17 @@ else:
     .gria-status-pill.summary {
         background: #f3f5f1; border-color: #dde3da; color: #536457;
     }
+    .gria-status-pill.scope {
+        background: #f2f8ee; border-color: #cce0c4; color: #1d4e31;
+    }
     .gria-status-dot {
         width: 7px; height: 7px; border-radius: 50%; background: #2f7a49; display: inline-block;
     }
     .gria-status-pill.summary .gria-status-dot { background: #8a9b8d; }
+    .gria-evidence-off-note {
+        background: #f7faf5; border: 1px dashed #cdddc6; border-radius: 12px;
+        padding: 12px 13px; margin-top: 8px; font-size: 0.8rem; line-height: 1.5; color: #4d6754;
+    }
 
     /* Empty-state welcome hero */
     .gria-welcome {
@@ -1060,6 +1079,7 @@ else:
         background: #eaf4e6; color: #245a38;
     }
     .gria-mode-tag.summary { background: #f1f3ef; color: #5c6c60; }
+    .gria-mode-tag.guardrail { background: #fdf3dc; color: #8c5c0e; }
     .gria-turn-ctx { font-size: 0.74rem; color: #6c8070; font-weight: 500; }
     .gria-user-meta {
         font-size: 0.72rem; font-weight: 600; color: #54725b;
@@ -1165,40 +1185,60 @@ else:
 
     counties, months = api(client.counties), api(client.historical_months)
     if counties is not None and months is not None:
-        if not months:
-            st.warning('Historical data is unavailable — Gria cannot assess yet.')
-        else:
-            sorted_months = sorted(months, reverse=True)
-            if "gria_messages" not in st.session_state:
-                st.session_state.gria_messages = []
+        sorted_months = sorted(months, reverse=True) if months else []
+        has_historical = bool(counties and sorted_months)
+
+        if "gria_messages" not in st.session_state:
+            st.session_state.gria_messages = []
+        if "gria_pending_use_evidence" in st.session_state:
+            st.session_state.gria_use_evidence = bool(st.session_state.pop("gria_pending_use_evidence")) and has_historical
+        elif "gria_use_evidence" not in st.session_state:
+            st.session_state.gria_use_evidence = False
+        elif not has_historical:
+            st.session_state.gria_use_evidence = False
+        if has_historical:
             if "gria_county" not in st.session_state or st.session_state.gria_county not in counties:
                 st.session_state.gria_county = counties[0]
             if "gria_month" not in st.session_state or st.session_state.gria_month not in sorted_months:
                 st.session_state.gria_month = sorted_months[0]
 
-            is_ai_live = bool(health and health.get('gria_available'))
-            status_label = 'AI ready' if is_ai_live else 'Local summary mode'
-            status_cls = '' if is_ai_live else ' summary'
+        is_ai_live = bool(health and health.get('gria_available'))
+        status_label = 'AI ready' if is_ai_live else 'Local summary mode'
+        status_cls = '' if is_ai_live else ' summary'
 
-            st.markdown(f"""
-            <div class="gria-topbar">
-                <div>
-                    <div class="section-label" style="margin-top:0;">03 / GRIA ASSISTANT</div>
-                    <div class="gria-topbar-title">Ask Gria</div>
-                    <p class="gria-topbar-sub">Evidence-grounded answers on Kenya’s county vegetation-stress history.</p>
-                </div>
+        st.markdown(f"""
+        <div class="gria-topbar">
+            <div>
+                <div class="section-label" style="margin-top:0;">03 / GRIA ASSISTANT</div>
+                <div class="gria-topbar-title">Ask Gria</div>
+                <p class="gria-topbar-sub">Free agricultural AI chat — ask about crops, livestock, soils, pests, climate, or optionally attach county evidence.</p>
+            </div>
+            <div class="gria-status-group">
+                <div class="gria-status-pill scope">🌾 Agriculture-only</div>
                 <div class="gria-status-pill{status_cls}">
                     <span class="gria-status-dot"></span>{html.escape(status_label)}
                 </div>
             </div>
-            """, unsafe_allow_html=True)
+        </div>
+        """, unsafe_allow_html=True)
 
-            col_chat, col_ctx = st.columns([2.15, 1.0], gap="large")
+        col_chat, col_ctx = st.columns([2.15, 1.0], gap="large")
 
-            # --- Right Inspector: Active Evidence, Document, Saved Chats ---
-            with col_ctx:
-                with st.container(key="gria_ctx_card", border=True):
-                    st.markdown('<div class="gria-panel-kicker">Active evidence</div>', unsafe_allow_html=True)
+        active_county = None
+        active_month = None
+
+        # --- Right Inspector: Optional Active Evidence, Document, Saved Chats ---
+        with col_ctx:
+            with st.container(key="gria_ctx_card", border=True):
+                st.markdown('<div class="gria-panel-kicker">Active evidence (optional)</div>', unsafe_allow_html=True)
+                attach_evidence = st.toggle(
+                    "Attach county evidence",
+                    key="gria_use_evidence",
+                    disabled=not has_historical,
+                    help="Optional: ground Gria in a specific county-month score and SHAP drivers. Leave off to chat freely about any agricultural topic.",
+                )
+
+                if attach_evidence and has_historical:
                     county = st.selectbox(
                         'County',
                         counties,
@@ -1213,6 +1253,7 @@ else:
                     )
 
                     st.session_state.gria_county, st.session_state.gria_month = county, month
+                    active_county, active_month = county, month
 
                     # Cache the active county-month evidence in session_state so switching stays snappy.
                     detail_cache = st.session_state.setdefault("gria_detail_cache", {})
@@ -1282,208 +1323,276 @@ else:
                             {drivers_html}
                         </div>
                         """, unsafe_allow_html=True)
+                elif not has_historical:
+                    st.markdown(
+                        '<div class="gria-evidence-off-note">'
+                        '<strong>Independent mode.</strong> Historical county data is currently unavailable, '
+                        'but you can still chat freely with Gria on any agricultural topic.'
+                        '</div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        '<div class="gria-evidence-off-note">'
+                        '<strong>Independent mode active.</strong> Chat freely on crops, livestock, soils, pests, '
+                        'irrigation, climate resilience, or AgriShield — no county selection needed. '
+                        'Toggle on above anytime to inspect a county score &amp; SHAP drivers.'
+                        '</div>',
+                        unsafe_allow_html=True,
+                    )
 
-                doc_loaded = st.session_state.get('document')
-                doc_title = f"Document ready · {doc_loaded['file_name']}" if doc_loaded else "Attach document (optional)"
-                with st.expander(doc_title, expanded=False):
-                    st.caption('PDF, DOCX, or TXT up to 5 MB. Text is reviewed by you first and never used as model input.')
-                    with st.form('gria_doc_form'):
-                        document = st.file_uploader('Choose a file', type=['pdf', 'docx', 'txt'], label_visibility='collapsed')
-                        extract = st.form_submit_button('Extract text', width='stretch')
-                    if extract:
-                        st.session_state.document = None
-                        if document is None:
-                            st.error('Choose a document first.')
-                        else:
-                            extracted = api(
-                                client.extract_document,
-                                document.name,
-                                document.getvalue(),
-                                document.type or 'application/octet-stream',
-                            )
-                            if extracted:
-                                st.session_state.document = extracted
-                                st.rerun()
-                    if st.session_state.get('document'):
-                        st.text_area('Extracted preview', value=st.session_state.document['text'], height=110, disabled=True)
-                        if st.session_state.document.get('truncated'):
-                            st.caption('Shortened to 4,000 characters.')
-                        if st.button('Remove document', key='gria_remove_doc', width='stretch'):
-                            st.session_state.document = None
+            doc_loaded = st.session_state.get('document')
+            doc_title = f"Document ready · {doc_loaded['file_name']}" if doc_loaded else "Attach document (optional)"
+            with st.expander(doc_title, expanded=False):
+                st.caption('PDF, DOCX, or TXT up to 5 MB. Text is reviewed by you first and never used as model input.')
+                with st.form('gria_doc_form'):
+                    document = st.file_uploader('Choose a file', type=['pdf', 'docx', 'txt'], label_visibility='collapsed')
+                    extract = st.form_submit_button('Extract text', width='stretch')
+                if extract:
+                    st.session_state.document = None
+                    if document is None:
+                        st.error('Choose a document first.')
+                    else:
+                        extracted = api(
+                            client.extract_document,
+                            document.name,
+                            document.getvalue(),
+                            document.type or 'application/octet-stream',
+                        )
+                        if extracted:
+                            st.session_state.document = extracted
                             st.rerun()
-
-                with st.expander('Conversation & history', expanded=False):
-                    if st.button('New conversation', key='gria_clear_btn', width='stretch', disabled=not st.session_state.gria_messages):
-                        st.session_state.gria_messages = []
+                if st.session_state.get('document'):
+                    st.text_area('Extracted preview', value=st.session_state.document['text'], height=110, disabled=True)
+                    if st.session_state.document.get('truncated'):
+                        st.caption('Shortened to 4,000 characters.')
+                    if st.button('Remove document', key='gria_remove_doc', width='stretch'):
+                        st.session_state.document = None
                         st.rerun()
-                    if st.button('Save to private history', key='gria_save_btn', width='stretch', help='Kept for 90 days under your private History key.'):
-                        if not st.session_state.gria_messages:
-                            st.info('Send a message first to save a conversation.')
-                        else:
-                            hk, created_now = _ensure_history_key()
-                            if hk:
-                                res = api(client.save_gria_chat, hk, county, month, st.session_state.gria_messages)
-                                if res:
-                                    msg_ok = f"Saved ({res['id'][:8]}…) for 90 days."
-                                    if created_now:
-                                        msg_ok += " A new private key was created — see History to copy/download it."
-                                    st.success(msg_ok)
-                    if st.button('Load last saved chat', key='gria_load_btn', width='stretch'):
-                        hk = st.session_state.get('history_key')
-                        if not hk:
-                            st.warning('Enter your private key in History first.')
-                        else:
-                            lst = api(client.list_gria_chats, hk)
-                            if lst and lst.get('conversations'):
-                                last = lst['conversations'][0]
-                                saved_chat = api(client.get_gria_chat, hk, last['id'])
-                                if saved_chat and saved_chat.get('messages'):
-                                    st.session_state.gria_messages = saved_chat['messages']
-                                    if saved_chat.get('county_name') in counties:
-                                        st.session_state.gria_county = saved_chat['county_name']
-                                    if saved_chat.get('month') in sorted_months:
-                                        st.session_state.gria_month = saved_chat['month']
-                                    st.rerun()
+
+            with st.expander('Conversation & history', expanded=False):
+                if st.button('New conversation', key='gria_clear_btn', width='stretch', disabled=not st.session_state.gria_messages):
+                    st.session_state.gria_messages = []
+                    st.rerun()
+                if st.button('Save to private history', key='gria_save_btn', width='stretch', help='Kept for 90 days under your private History key.'):
+                    if not st.session_state.gria_messages:
+                        st.info('Send a message first to save a conversation.')
+                    else:
+                        hk, created_now = _ensure_history_key()
+                        if hk:
+                            res = api(client.save_gria_chat, hk, active_county, active_month, st.session_state.gria_messages)
+                            if res:
+                                msg_ok = f"Saved ({res['id'][:8]}…) for 90 days."
+                                if created_now:
+                                    msg_ok += " A new private key was created — see History to copy/download it."
+                                st.success(msg_ok)
+                if st.button('Load last saved chat', key='gria_load_btn', width='stretch'):
+                    hk = st.session_state.get('history_key')
+                    if not hk:
+                        st.warning('Enter your private key in History first.')
+                    else:
+                        lst = api(client.list_gria_chats, hk)
+                        if lst and lst.get('conversations'):
+                            last = lst['conversations'][0]
+                            saved_chat = api(client.get_gria_chat, hk, last['id'])
+                            if saved_chat and saved_chat.get('messages'):
+                                st.session_state.gria_messages = saved_chat['messages']
+                                saved_county = saved_chat.get('county_name')
+                                saved_month = saved_chat.get('month')
+                                if has_historical and saved_county in counties and saved_month in sorted_months:
+                                    st.session_state.gria_county = saved_county
+                                    st.session_state.gria_month = saved_month
+                                    st.session_state.gria_pending_use_evidence = True
                                 else:
-                                    st.info('Saved conversation has no messages.')
+                                    st.session_state.gria_pending_use_evidence = False
+                                st.rerun()
                             else:
-                                st.info('No saved conversations found.')
+                                st.info('Saved conversation has no messages.')
+                        else:
+                            st.info('No saved conversations found.')
 
-                st.markdown(
-                    '<div class="gria-fineprint">'
-                    '<strong>Research prototype.</strong> Scores estimate a historical vegetation-stress proxy, '
-                    'not live conditions or confirmed crop losses. Avoid sharing sensitive personal details.'
-                    '</div>',
-                    unsafe_allow_html=True,
-                )
+            st.markdown(
+                '<div class="gria-fineprint">'
+                '<strong>Agriculture-only AI assistant.</strong> Gria answers farming, livestock, soil, climate, '
+                'and AgriShield questions only. Verify high-stakes farm or veterinary decisions with a local extension officer.'
+                '</div>',
+                unsafe_allow_html=True,
+            )
 
-            # --- Left Main Studio: Welcome / Thread / Composer ---
-            safe_county = html.escape(str(county))
-            safe_month = html.escape(str(month))
+        # --- Left Main Studio: Welcome / Thread / Composer ---
+        def _fmt_ctx_label(c_val, m_val) -> str:
+            if c_val and m_val:
+                return f"{c_val} · {m_val}"
+            return "General agriculture"
 
-            with col_chat:
-                if not st.session_state.gria_messages:
+        active_ctx_label = html.escape(_fmt_ctx_label(active_county, active_month))
+
+        with col_chat:
+            if not st.session_state.gria_messages:
+                if active_county and active_month:
+                    safe_county = html.escape(str(active_county))
+                    safe_month = html.escape(str(active_month))
                     st.markdown(f"""
                     <div class="gria-welcome">
                         <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
                         <h3>What would you like to explore in {safe_county}?</h3>
                         <p>Ask about {safe_county}’s {safe_month} score, the factors moving it,
-                        its 12-month history, or how it compares across Kenya’s 47 counties.</p>
+                        its 12-month history, or any agricultural topic across Kenya’s 47 counties.</p>
                     </div>
                     """, unsafe_allow_html=True)
 
                     starter_prompts = [
-                        (f"Explain {county}'s {month} score", f"Explain what drove {county}'s score in {month}."),
-                        ("Recommended next steps", f"What practical low-regret steps should I consider for {county} in {month}?"),
-                        ("Compare across Kenya", f"How does {county} compare with other Kenyan counties in {month}?"),
+                        (f"Explain {active_county}'s {active_month} score", f"Explain what drove {active_county}'s score in {active_month}."),
+                        ("Recommended next steps", f"What practical low-regret steps should I consider for {active_county} in {active_month}?"),
+                        ("Compare across Kenya", f"How does {active_county} compare with other Kenyan counties in {active_month}?"),
                         ("Who built you?", "Who built you?"),
                     ]
-                    r1_a, r1_b = st.columns(2)
-                    r2_a, r2_b = st.columns(2)
-                    for idx, (col, (btn_label, prompt_text)) in enumerate(
-                        zip((r1_a, r1_b, r2_a, r2_b), starter_prompts, strict=False)
-                    ):
-                        with col:
-                            if st.button(btn_label, key=f"gria_chip_{idx}", width="stretch"):
-                                st.session_state.gria_pending_prompt = prompt_text
-                    live_slot = st.container()
                 else:
-                    last_msg = st.session_state.gria_messages[-1]
-                    context_changed = (last_msg.get("county") != county) or (last_msg.get("month") != month)
-                    with st.container(key="gria_thread", height=520, border=False, autoscroll=True):
-                        last_ai_idx = max(
-                            (i for i, item in enumerate(st.session_state.gria_messages) if item.get("role") == "assistant"),
-                            default=-1,
-                        )
-                        for idx, m in enumerate(st.session_state.gria_messages):
-                            m_county = html.escape(str(m.get("county") or county))
-                            m_month = html.escape(str(m.get("month") or month))
-                            if m.get("role") == "user":
-                                with st.container(key=f"gria_msg_user_{idx}"):
-                                    st.markdown(
-                                        f'<div class="gria-user-meta">You · {m_county} · {m_month}</div>',
-                                        unsafe_allow_html=True,
-                                    )
-                                    st.markdown(m["content"])
-                            else:
-                                mode = str(m.get("mode") or "summary")
-                                mode_label = "AI" if mode == "ai" else "Local summary"
-                                mode_cls = "" if mode == "ai" else " summary"
-                                with st.container(key=f"gria_msg_ai_{idx}"):
-                                    st.markdown(f"""
-                                    <div class="gria-turn-head">
-                                        <div class="gria-turn-id">
-                                            <span class="gria-turn-badge">{_GRIA_MARK_SVG}</span>
-                                            <span>Gria</span>
-                                            <span class="gria-mode-tag{mode_cls}">{html.escape(mode_label)}</span>
-                                        </div>
-                                        <span class="gria-turn-ctx">{m_county} · {m_month}</span>
-                                    </div>
-                                    """, unsafe_allow_html=True)
-                                    st.markdown(m["content"])
-                                    if idx == last_ai_idx:
-                                        foot_txt = (
-                                            "AI-generated response grounded in backend evidence — verify decisions with a local extension officer."
-                                            if mode == "ai"
-                                            else "Factual backend summary (offline-ready) — verify decisions with a local extension officer."
-                                        )
-                                        st.markdown(f'<div class="gria-turn-foot">{foot_txt}</div>', unsafe_allow_html=True)
+                    st.markdown(f"""
+                    <div class="gria-welcome">
+                        <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
+                        <h3>Ask Gria anything about agriculture</h3>
+                        <p>Chat freely about Kenyan crops, livestock, soils, pests, irrigation, weather resilience,
+                        or AgriShield — no county evidence required. Strictly dedicated to agriculture.</p>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-                        if context_changed:
-                            st.markdown(
-                                f'<div class="gria-ctx-switch">Context switched to <strong>{safe_county} · {safe_month}</strong> — next reply will use updated evidence</div>',
-                                unsafe_allow_html=True,
-                            )
-                        live_slot = st.container()
+                    starter_prompts = [
+                        ("Drought-tolerant crops for dry zones", "Which drought-tolerant crops and moisture-conservation practices work best in semi-arid Kenyan counties?"),
+                        ("Scout & manage fall armyworm", "How can a smallholder maize farmer scout for and manage fall armyworm using low-regret IPM practices?"),
+                        ("Protect livestock in a dry spell", "What practical steps help pastoral and dairy farmers protect livestock and pasture during a dry spell?"),
+                        ("Who built you?", "Who built you?"),
+                    ]
 
-                use_document = False
-                if st.session_state.get('document'):
-                    use_document = st.checkbox(
-                        f"Share “{st.session_state.document['file_name']}” with next message (one-shot)",
-                        value=False,
-                        key='gria_share_doc',
+                r1_a, r1_b = st.columns(2)
+                r2_a, r2_b = st.columns(2)
+                for idx, (col, (btn_label, prompt_text)) in enumerate(
+                    zip((r1_a, r1_b, r2_a, r2_b), starter_prompts, strict=False)
+                ):
+                    with col:
+                        if st.button(btn_label, key=f"gria_chip_{idx}", width="stretch"):
+                            st.session_state.gria_pending_prompt = prompt_text
+                live_slot = st.container()
+            else:
+                last_msg = st.session_state.gria_messages[-1]
+                context_changed = (last_msg.get("county") != active_county) or (last_msg.get("month") != active_month)
+                with st.container(key="gria_thread", height=520, border=False, autoscroll=True):
+                    last_ai_idx = max(
+                        (i for i, item in enumerate(st.session_state.gria_messages) if item.get("role") == "assistant"),
+                        default=-1,
                     )
+                    for idx, m in enumerate(st.session_state.gria_messages):
+                        m_ctx = html.escape(_fmt_ctx_label(m.get("county"), m.get("month")))
+                        if m.get("role") == "user":
+                            with st.container(key=f"gria_msg_user_{idx}"):
+                                st.markdown(
+                                    f'<div class="gria-user-meta">You · {m_ctx}</div>',
+                                    unsafe_allow_html=True,
+                                )
+                                st.markdown(m["content"])
+                        else:
+                            mode = str(m.get("mode") or "summary")
+                            if mode == "ai":
+                                mode_label, mode_cls = "AI", ""
+                            elif mode == "guardrail":
+                                mode_label, mode_cls = "Agriculture-only", " guardrail"
+                            else:
+                                mode_label, mode_cls = "Local summary", " summary"
+                            with st.container(key=f"gria_msg_ai_{idx}"):
+                                st.markdown(f"""
+                                <div class="gria-turn-head">
+                                    <div class="gria-turn-id">
+                                        <span class="gria-turn-badge">{_GRIA_MARK_SVG}</span>
+                                        <span>Gria</span>
+                                        <span class="gria-mode-tag{mode_cls}">{html.escape(mode_label)}</span>
+                                    </div>
+                                    <span class="gria-turn-ctx">{m_ctx}</span>
+                                </div>
+                                """, unsafe_allow_html=True)
+                                st.markdown(m["content"])
+                                if idx == last_ai_idx:
+                                    if mode == "guardrail":
+                                        foot_txt = "Gria is locked to agriculture, food security, livestock, climate resilience, and AgriShield."
+                                    elif mode == "ai" and m.get("county") and m.get("month"):
+                                        foot_txt = "AI-generated response grounded in backend evidence — verify decisions with a local extension officer."
+                                    elif mode == "ai":
+                                        foot_txt = "AI-generated agricultural guidance — verify high-stakes farm or veterinary decisions with a local extension officer."
+                                    else:
+                                        foot_txt = "Factual backend summary (offline-ready) — verify decisions with a local extension officer."
+                                    st.markdown(f'<div class="gria-turn-foot">{foot_txt}</div>', unsafe_allow_html=True)
 
-                typed_prompt = st.chat_input(
-                    f"Ask Gria about {county} ({month})…",
-                    max_chars=4000,
+                    if context_changed:
+                        switch_note = (
+                            f"Context switched to <strong>{active_ctx_label}</strong> — next reply will include this county’s evidence"
+                            if active_county and active_month
+                            else "Switched to <strong>General agriculture</strong> — next reply will run freely without attached county evidence"
+                        )
+                        st.markdown(f'<div class="gria-ctx-switch">{switch_note}</div>', unsafe_allow_html=True)
+                    live_slot = st.container()
+
+            use_document = False
+            if st.session_state.get('document'):
+                use_document = st.checkbox(
+                    f"Share “{st.session_state.document['file_name']}” with next message (one-shot)",
+                    value=False,
+                    key='gria_share_doc',
                 )
-                prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
-                if prompt:
-                    st.session_state.gria_messages.append({"role": "user", "content": prompt, "county": county, "month": month})
-                    pending_idx = len(st.session_state.gria_messages) - 1
-                    with live_slot:
-                        with st.container(key=f"gria_msg_user_live_{pending_idx}"):
-                            st.markdown(
-                                f'<div class="gria-user-meta">You · {safe_county} · {safe_month}</div>',
-                                unsafe_allow_html=True,
-                            )
-                            st.markdown(prompt)
 
-                        history_for_api = [
-                            {"role": h["role"], "content": h["content"]}
-                            for h in st.session_state.gria_messages[:-1]
-                        ][-20:]
-                        with st.spinner(f'Analyzing {county} ({month})…'):
-                            resp = api(
-                                client.chat,
-                                prompt,
-                                county,
-                                month,
-                                st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
-                                st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
-                                history=history_for_api if history_for_api else None,
-                            )
-                    if resp:
-                        st.session_state.gria_messages.append({
-                            "role": "assistant",
-                            "content": resp['reply'],
-                            "county": county,
-                            "month": month,
-                            "mode": resp.get('mode'),
-                        })
-                        if use_document:
-                            st.session_state.document = None
-                        st.rerun()
-                    else:
-                        st.session_state.gria_messages.pop()
+            input_placeholder = (
+                f"Ask Gria about {active_county} ({active_month}) or any agricultural topic…"
+                if active_county and active_month
+                else "Ask Gria any agriculture, crop, livestock, soil, or climate question…"
+            )
+            typed_prompt = st.chat_input(
+                input_placeholder,
+                max_chars=4000,
+            )
+            prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
+            if prompt:
+                st.session_state.gria_messages.append({
+                    "role": "user",
+                    "content": prompt,
+                    "county": active_county,
+                    "month": active_month,
+                })
+                pending_idx = len(st.session_state.gria_messages) - 1
+                with live_slot:
+                    with st.container(key=f"gria_msg_user_live_{pending_idx}"):
+                        st.markdown(
+                            f'<div class="gria-user-meta">You · {active_ctx_label}</div>',
+                            unsafe_allow_html=True,
+                        )
+                        st.markdown(prompt)
+
+                    history_for_api = [
+                        {"role": h["role"], "content": h["content"]}
+                        for h in st.session_state.gria_messages[:-1]
+                    ][-20:]
+                    spinner_msg = (
+                        f'Analyzing {active_county} ({active_month})…'
+                        if active_county and active_month
+                        else 'Thinking about your agricultural question…'
+                    )
+                    with st.spinner(spinner_msg):
+                        resp = api(
+                            client.chat,
+                            prompt,
+                            active_county,
+                            active_month,
+                            st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
+                            st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
+                            history=history_for_api if history_for_api else None,
+                        )
+                if resp:
+                    st.session_state.gria_messages.append({
+                        "role": "assistant",
+                        "content": resp['reply'],
+                        "county": active_county,
+                        "month": active_month,
+                        "mode": resp.get('mode'),
+                    })
+                    if use_document:
+                        st.session_state.document = None
+                    st.rerun()
+                else:
+                    st.session_state.gria_messages.pop()

@@ -257,8 +257,14 @@ class AgriShieldClient:
     def extract_document(self, name, content, mime):
         return self._request("POST", "/documents/extract", files={"file": (name, content, mime)})
 
-    def chat(self, message, county, month, document_context=None, document_name=None, history=None):
-        payload = {"message": message, "county_name": county, "month": month, "document_context": document_context, "document_name": document_name}
+    def chat(self, message, county=None, month=None, document_context=None, document_name=None, history=None):
+        payload = {
+            "message": message,
+            "county_name": county,
+            "month": month,
+            "document_context": document_context,
+            "document_name": document_name,
+        }
         if history:
             payload["history"] = history
         return self._request("POST", "/gria/chat", json=payload)

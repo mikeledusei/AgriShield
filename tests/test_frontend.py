@@ -959,3 +959,80 @@ def test_historical_explorer_all_controls_and_saved_gria_history(api):
         assert any("Low rainfall and negative NDVI z-score." in md.value for md in dashboard.markdown)
 
 
+def test_ask_gria_independent_chat_guardrail_and_optional_evidence(api):
+    """Ask Gria defaults to free agricultural chat, enforces domain lock, and lets users toggle evidence on/off."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+    from streamlit.testing.v1 import AppTest
+
+    class ResponseAdapter:
+        def __init__(self, response):
+            self.response = response
+            self.ok = response.is_success
+            self.status_code = response.status_code
+            self.content = response.content
+            self.headers = response.headers
+
+        def json(self):
+            return self.response.json()
+
+    def bridge(method, url, **kwargs):
+        kwargs.pop("timeout", None)
+        return ResponseAdapter(api.request(method, "/api/v1" + url.split("/api/v1", 1)[1], **kwargs))
+
+    class SpyAgent:
+        def invoke(self, data):
+            return {"messages": [AIMessage(content="Use certified drought-tolerant sorghum or green gram seeds.")]}
+
+    with patch("shared.api_client.requests.request", side_effect=bridge), patch.object(
+        gria_agent, "agent_executor", SpyAgent()
+    ):
+        dashboard = AppTest.from_file(str(ROOT / "apps/frontend/streamlit_app.py"), default_timeout=60).run()
+        dashboard.radio[0].set_value("Ask Gria").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        # Independent mode is ON by default (Active evidence toggle starts OFF).
+        ev_toggle = next(t for t in dashboard.toggle if t.key == "gria_use_evidence")
+        assert ev_toggle.value is False
+        assert not any(s.key == "gria_county_sel" for s in dashboard.selectbox)
+
+        # Send a free agricultural question with zero county evidence attached.
+        dashboard.chat_input[0].set_value("Which drought-tolerant crops suit semi-arid farms?").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        msgs = dashboard.session_state["gria_messages"]
+        assert len(msgs) == 2
+        assert msgs[0]["county"] is None and msgs[0]["month"] is None
+        assert msgs[1]["mode"] == "ai"
+        assert "sorghum" in msgs[1]["content"].lower()
+
+        # Off-topic non-agricultural question is politely refused with guardrail mode.
+        dashboard.chat_input[0].set_value("Write a Python script to scrape Amazon prices").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        msgs = dashboard.session_state["gria_messages"]
+        assert len(msgs) == 4
+        assert msgs[3]["mode"] == "guardrail"
+
+        # Save independent chat to private history cleanly.
+        next(b for b in dashboard.button if b.key == "gria_save_btn").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert dashboard.session_state.get("history_key")
+
+        # Turn ON optional Active evidence and verify county/month selectors appear & attach context.
+        next(t for t in dashboard.toggle if t.key == "gria_use_evidence").set_value(True).run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert any(s.key == "gria_county_sel" for s in dashboard.selectbox)
+        assert any(s.key == "gria_month_sel" for s in dashboard.selectbox)
+
+        dashboard.chat_input[0].set_value("Explain this county's vegetation stress score").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        msgs = dashboard.session_state["gria_messages"]
+        assert msgs[-1]["county"] is not None and msgs[-1]["month"] is not None
+        assert msgs[-1]["mode"] == "ai"
+
+        # Loading the previously saved general-agriculture chat restores independent mode without widget error.
+        next(b for b in dashboard.button if b.key == "gria_load_btn").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert next(t for t in dashboard.toggle if t.key == "gria_use_evidence").value is False
+
+
+
