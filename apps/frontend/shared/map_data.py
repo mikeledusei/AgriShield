@@ -11,6 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 
+_LOADED_MTIME_NS = Path(__file__).stat().st_mtime_ns
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 # The simplified file (166k vertices -> 8k, 6.8 MB -> 320 KB) is what the map renders.
 # It is generated from the full-resolution copy by scripts/simplify_geojson.py; the
