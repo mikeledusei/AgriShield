@@ -1,0 +1,11 @@
+{
+  "name": "AgriShield Keynote Slide Deck Builder",
+  "id": "agrishield-keynote-builder-2026",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma", "slides"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["none"]
+  }
+}

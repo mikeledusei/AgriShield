@@ -1,0 +1,2130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgriShield — Open University of Kenya BSc Data Science Capstone Defense</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    /* Rich Luminous Jewel-Botanical Palette (WCAG AAA Contrast!) */
+    --bg-canvas: #04130e;
+    --bg-mid: #082319;
+    --panel-bg: rgba(7, 27, 20, 0.90);
+    --panel-gold-bg: rgba(16, 36, 25, 0.92);
+    --panel-solid: #0a2319;
+
+    --border-emerald: rgba(52, 211, 153, 0.34);
+    --border-gold: rgba(251, 191, 36, 0.48);
+    --border-teal: rgba(34, 211, 238, 0.36);
+
+    --emerald: #34d399;
+    --emerald-vivid: #10b981;
+    --teal-ouk: #22d3ee;
+    --gold: #fbbf24;
+    --gold-light: #fef08a;
+    --coral-ouk: #fb7155;
+    --terracotta: #f97316;
+
+    /* High-Opacity Crystal-Clear Text Hierarchy */
+    --ink-pure: #ffffff;
+    --ink-body: rgba(242, 251, 246, 0.95);
+    --ink-soft: rgba(203, 232, 218, 0.92);
+    --ink-label: rgba(167, 218, 195, 0.95);
+
+    --ease-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-canvas);
+    color: var(--ink-pure);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Ambient glowing top progress bar */
+  .top-progress {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    z-index: 80;
+  }
+  .top-progress-fill {
+    height: 100%; width: 6.66%;
+    background: linear-gradient(90deg, var(--teal-ouk), var(--emerald), var(--gold));
+    box-shadow: 0 0 18px rgba(52, 211, 153, 0.85);
+    transition: width 0.65s var(--ease-expo);
+  }
+
+  /* Persistent Subtle OUK University Brand Header (Hidden on Slide 1 where full lockup appears) */
+  .uni-header {
+    position: fixed;
+    top: 16px; left: 32px; right: 32px;
+    z-index: 45;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 0.4s ease;
+  }
+  .uni-header.hidden { opacity: 0; }
+  .uni-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 16px 6px 10px;
+    border-radius: 999px;
+    background: rgba(5, 20, 15, 0.86);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .uni-brand-pill img {
+    height: 28px;
+    width: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 1px 4px rgba(0,0,0,0.5));
+  }
+  .uni-brand-pill span {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+  .uni-slide-tag {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(5, 20, 15, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.36);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold);
+    letter-spacing: 0.08em;
+  }
+
+  /* Main Deck Stage with rich luminous emerald-teal aura */
+  .deck {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 75% 65% at 12% 14%, rgba(16, 185, 129, 0.22), transparent 62%),
+      radial-gradient(ellipse 60% 55% at 88% 85%, rgba(251, 191, 36, 0.14), transparent 62%),
+      radial-gradient(ellipse 50% 45% at 80% 15%, rgba(34, 211, 238, 0.12), transparent 55%),
+      linear-gradient(155deg, #072219 0%, #04130e 56%, #030d09 100%);
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(58px, 7.2vh, 78px) clamp(28px, 4.4vw, 72px) clamp(74px, 8.8vh, 92px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(44px, 0, 0) scale(0.978);
+    filter: blur(6px);
+    transition:
+      opacity 0.6s var(--ease-expo),
+      transform 0.72s var(--ease-expo),
+      filter 0.58s var(--ease-expo),
+      visibility 0s linear 0.6s;
+    overflow: hidden;
+  }
+  .slide.prev { transform: translate3d(-44px, 0, 0) scale(0.978); }
+  .slide.active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+    transition:
+      opacity 0.6s var(--ease-expo),
+      transform 0.72s var(--ease-expo),
+      filter 0.58s var(--ease-expo),
+      visibility 0s linear 0s;
+    z-index: 5;
+  }
+  .slide.hero-pad {
+    padding-top: clamp(28px, 4vh, 48px);
+  }
+
+  /* Staggered Motion Choreography */
+  .slide .reveal {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.6s var(--ease-expo), transform 0.68s var(--ease-expo);
+  }
+  .slide.active .reveal { opacity: 1; transform: translateY(0); }
+  .slide.active .reveal.d1 { transition-delay: 0.06s; }
+  .slide.active .reveal.d2 { transition-delay: 0.14s; }
+  .slide.active .reveal.d3 { transition-delay: 0.22s; }
+  .slide.active .reveal.d4 { transition-delay: 0.30s; }
+  .slide.active .reveal.d5 { transition-delay: 0.38s; }
+  .slide.active .reveal.d6 { transition-delay: 0.46s; }
+
+  /* Full-bleed atmospheric background imagery (ONLY on Hero — kept rich & vibrant!) */
+  .bg-photo {
+    position: absolute;
+    inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scale(1.06);
+    transition: transform 7s var(--ease-expo);
+    z-index: 0;
+  }
+  .slide.active .bg-photo { transform: scale(1.0); }
+
+  .scrim-hero {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(100deg, rgba(3, 14, 10, 0.90) 0%, rgba(4, 18, 13, 0.72) 48%, rgba(4, 18, 13, 0.24) 100%),
+      linear-gradient(180deg, rgba(3, 14, 10, 0.38) 0%, transparent 25%, rgba(3, 14, 10, 0.55) 100%);
+    z-index: 1;
+  }
+
+  .scrim-slide {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(125deg, rgba(4, 19, 14, 0.78) 0%, rgba(4, 18, 13, 0.68) 52%, rgba(4, 19, 14, 0.76) 100%),
+      radial-gradient(ellipse 75% 65% at 15% 15%, rgba(16, 185, 129, 0.14), transparent 60%);
+    z-index: 1;
+  }
+  .bg-photo.slide-bg {
+    opacity: 1;
+    transition: transform 7s var(--ease-expo), opacity 0.55s ease;
+  }
+  .dock-dl {
+    text-decoration: none;
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s;
+  }
+  .dock-dl:hover { background: rgba(52, 211, 153, 0.30); color: #ffffff; transform: translateY(-1px); }
+  .dock-dl.pdf {
+    border-color: rgba(251, 191, 36, 0.48);
+    background: rgba(251, 191, 36, 0.16);
+    color: var(--gold);
+  }
+  .dock-dl.pdf:hover { background: rgba(251, 191, 36, 0.30); color: #ffffff; }
+  .dl-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 72px;
+    transform: translateX(-50%) translateY(14px);
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: rgba(4, 18, 13, 0.96);
+    border: 1.5px solid var(--gold);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+    transition: all 0.3s var(--ease-expo);
+  }
+  .dl-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  canvas.fx-canvas {
+    position: absolute;
+    inset: 0; width: 100%; height: 100%;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .slide-inner {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    max-width: 1420px;
+    margin: 0 auto;
+  }
+
+  /* ==================== UPGRADED TYPOGRAPHY ==================== */
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 15px;
+    border-radius: 999px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--emerald);
+    background: rgba(16, 185, 129, 0.16);
+    border: 1.5px solid rgba(52, 211, 153, 0.44);
+    margin-bottom: 12px;
+  }
+  .eyebrow.gold {
+    color: var(--gold);
+    background: rgba(251, 191, 36, 0.16);
+    border-color: rgba(251, 191, 36, 0.52);
+  }
+  .eyebrow.teal {
+    color: var(--teal-ouk);
+    background: rgba(34, 211, 238, 0.14);
+    border-color: rgba(34, 211, 238, 0.45);
+  }
+  .eyebrow .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 10px currentColor;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.45); opacity: 0.6; }
+  }
+
+  h1.hero-title {
+    font-family: "Syne", "Space Grotesk", sans-serif;
+    font-size: clamp(50px, 6.6vw, 94px);
+    line-height: 0.96;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(115deg, #ffffff 12%, #a7f3d0 52%, #fbbf24 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.45));
+    margin-bottom: 14px;
+  }
+
+  h2.slide-title {
+    font-family: "Syne", "Space Grotesk", sans-serif;
+    font-size: clamp(26px, 3.3vw, 44px);
+    line-height: 1.08;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: #ffffff;
+    margin-bottom: 10px;
+  }
+  h2.slide-title .accent {
+    background: linear-gradient(108deg, var(--emerald) 10%, var(--gold) 95%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle {
+    font-size: clamp(15px, 1.32vw, 18.5px);
+    line-height: 1.54;
+    color: var(--ink-body);
+    font-weight: 500;
+    max-width: 820px;
+  }
+
+  /* ==================== HIGH-OPACITY LUXURY PANELS ==================== */
+  .panel {
+    background: var(--panel-bg);
+    border: 1.5px solid var(--border-emerald);
+    border-radius: 20px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  }
+  .panel-gold {
+    background: var(--panel-gold-bg);
+    border-color: var(--border-gold);
+  }
+  .panel-teal {
+    border-color: var(--border-teal);
+  }
+
+  /* ==================== BIG CLEARLY VISIBLE PHOTO & CHART SHOWCASES ==================== */
+  .media-showcase {
+    position: relative;
+    border-radius: 22px;
+    overflow: hidden;
+    border: 2px solid rgba(52, 211, 153, 0.45);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    background: #061811;
+    cursor: zoom-in;
+    transition: transform 0.35s var(--ease-expo), border-color 0.3s;
+    display: flex;
+    flex-direction: column;
+  }
+  .media-showcase:hover {
+    transform: translateY(-3px) scale(1.008);
+    border-color: var(--gold);
+  }
+  .media-showcase img.photo-big {
+    width: 100%;
+    height: 100%;
+    min-height: 360px;
+    max-height: 62vh;
+    object-fit: cover;
+    display: block;
+    filter: contrast(1.03) saturate(1.08);
+  }
+  .media-caption-bar {
+    position: absolute;
+    left: 14px; right: 14px; bottom: 14px;
+    padding: 10px 15px;
+    border-radius: 14px;
+    background: rgba(4, 18, 13, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(12px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffffff;
+  }
+  .zoom-chip {
+    flex-shrink: 0;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.2);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: var(--gold);
+  }
+
+  /* Crisp Light-Paper Chart Showcase (BIG & crystal readable!) */
+  .chart-box {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    cursor: zoom-in;
+    transition: border-color 0.25s, transform 0.3s var(--ease-expo);
+  }
+  .chart-box:hover { border-color: var(--gold); transform: translateY(-2px); }
+  .chart-paper {
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .chart-paper img {
+    width: 100%;
+    max-height: 45vh;
+    object-fit: contain;
+    display: block;
+  }
+  .chart-paper.tall img {
+    max-height: 55vh;
+  }
+  .chart-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-body);
+  }
+
+  /* Layouts */
+  .split-55-45 { display: grid; grid-template-columns: 1.12fr 0.96fr; gap: 26px; align-items: stretch; }
+  .split-48-52 { display: grid; grid-template-columns: 0.94fr 1.12fr; gap: 26px; align-items: stretch; }
+  .split-50-50 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+  /* OUK Logo Lockup on Hero & Finale */
+  .ouk-crest-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 20px;
+    border-radius: 16px;
+    background: rgba(4, 18, 13, 0.90);
+    border: 1.5px solid rgba(251, 191, 36, 0.45);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    margin-bottom: 18px;
+  }
+  .ouk-crest-bar img {
+    height: 54px;
+    width: auto;
+    object-fit: contain;
+  }
+  .ouk-crest-divider { width: 1.5px; height: 42px; background: rgba(255, 255, 255, 0.22); }
+  .ouk-crest-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ouk-crest-meta strong {
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 14.5px;
+    color: var(--gold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .ouk-crest-meta span {
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffffff;
+  }
+
+  /* Hero specifics */
+  .hero-layout {
+    display: grid;
+    grid-template-columns: 1.24fr 0.78fr;
+    gap: 34px;
+    align-items: center;
+  }
+  .hero-tagline {
+    font-size: clamp(18px, 1.85vw, 24px);
+    line-height: 1.44;
+    color: #ffffff;
+    font-weight: 600;
+    max-width: 700px;
+    margin-bottom: 22px;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+  }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+  .meta-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 15px; border-radius: 12px;
+    background: rgba(5, 22, 16, 0.88);
+    border: 1.5px solid rgba(52, 211, 153, 0.38);
+    font-size: 13.5px; font-weight: 600; color: #ffffff;
+  }
+  .meta-chip strong { color: var(--gold); font-weight: 800; }
+
+  .team-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 11px 14px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 13.5px;
+  }
+  .team-row strong { color: #ffffff; font-weight: 700; display: block; }
+  .team-row small { color: var(--ink-label); font-family: "JetBrains Mono", monospace; font-size: 11px; }
+  .team-role { color: var(--emerald); font-size: 12.5px; font-weight: 700; text-align: right; }
+
+  .cta-btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 13px 26px; border-radius: 999px; border: none; cursor: pointer;
+    font-family: "Space Grotesk", sans-serif; font-size: 15.5px; font-weight: 700;
+    color: #03140d;
+    background: linear-gradient(120deg, var(--emerald), var(--gold));
+    box-shadow: 0 12px 32px rgba(52, 211, 153, 0.38);
+    transition: transform 0.25s var(--ease-expo), box-shadow 0.25s;
+  }
+  .cta-btn:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 16px 38px rgba(251, 191, 36, 0.42); }
+
+  /* Agenda Grid (Slide 2) */
+  .agenda-item {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 13px 16px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(52, 211, 153, 0.24);
+    cursor: pointer;
+    transition: all 0.25s var(--ease-expo);
+  }
+  .agenda-item:hover {
+    background: rgba(52, 211, 153, 0.14);
+    border-color: var(--gold);
+    transform: translateX(4px);
+  }
+  .agenda-num {
+    flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center;
+    font-family: "JetBrains Mono", monospace; font-size: 13px; font-weight: 700;
+    color: #04130e; background: linear-gradient(135deg, var(--emerald), var(--gold));
+  }
+  .agenda-item strong { display: block; font-size: 15px; color: #ffffff; margin-bottom: 2px; }
+  .agenda-item span { font-size: 13px; color: var(--ink-soft); }
+
+  /* Stat cards */
+  .stat-card { padding: 18px 20px; }
+  .stat-num {
+    font-family: "Syne", "Space Grotesk", sans-serif;
+    font-size: clamp(32px, 3.4vw, 48px);
+    font-weight: 800; line-height: 1; margin-bottom: 6px;
+    background: linear-gradient(115deg, #ffffff, var(--emerald));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .stat-num.gold { background: linear-gradient(115deg, #fffbeb, var(--gold)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .stat-num.alert { background: linear-gradient(115deg, #ffe4e6, var(--coral-ouk)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .stat-title { font-size: 15.5px; font-weight: 700; color: #ffffff; margin-bottom: 4px; }
+  .stat-desc { font-size: 13.5px; line-height: 1.48; color: var(--ink-body); }
+
+  /* Objectives cards (Slide 4) */
+  .obj-row {
+    display: flex; gap: 13px; align-items: flex-start;
+    padding: 12px 15px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(52, 211, 153, 0.24);
+  }
+  .obj-badge {
+    flex-shrink: 0; padding: 5px 10px; border-radius: 8px;
+    font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 700;
+    color: var(--gold); background: rgba(251, 191, 36, 0.16); border: 1px solid rgba(251, 191, 36, 0.4);
+  }
+  .obj-row strong { color: #ffffff; font-size: 14.5px; display: block; margin-bottom: 2px; }
+  .obj-row span { color: var(--ink-soft); font-size: 13px; line-height: 1.42; display: block; }
+
+  /* Tables (Literature & Models & QA) */
+  table.clean-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.clean-table th {
+    text-align: left; padding: 12px 14px;
+    font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--gold);
+    background: rgba(251, 191, 36, 0.08);
+    border-bottom: 1.5px solid rgba(52, 211, 153, 0.35);
+  }
+  table.clean-table td {
+    padding: 13px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    color: var(--ink-body);
+    line-height: 1.44;
+    vertical-align: top;
+  }
+  table.clean-table tr.highlight {
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.22), rgba(251, 191, 36, 0.12));
+  }
+  table.clean-table tr.highlight td { color: #ffffff; font-weight: 600; }
+
+  /* Pills & Tags */
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700;
+    padding: 5px 11px; border-radius: 999px;
+    background: rgba(16, 185, 129, 0.20); color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    white-space: nowrap;
+  }
+  .tag.gold { background: rgba(251, 191, 36, 0.18); color: var(--gold); border-color: rgba(251, 191, 36, 0.48); }
+  .tag.coral { background: rgba(251, 113, 85, 0.20); color: #fda4af; border-color: rgba(251, 113, 85, 0.5); }
+  .tag.teal { background: rgba(34, 211, 238, 0.18); color: var(--teal-ouk); border-color: rgba(34, 211, 238, 0.48); }
+
+  /* Tabs */
+  .tab-bar {
+    display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 5px;
+    border-radius: 14px;
+    background: rgba(5, 22, 16, 0.90);
+    border: 1.5px solid rgba(52, 211, 153, 0.30);
+  }
+  .tab-btn {
+    border: none; background: transparent;
+    color: var(--ink-soft);
+    padding: 8px 15px; border-radius: 10px;
+    font-family: "Plus Jakarta Sans", sans-serif; font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: all 0.22s;
+  }
+  .tab-btn:hover { color: #ffffff; background: rgba(255,255,255,0.06); }
+  .tab-btn.active {
+    background: linear-gradient(120deg, rgba(16, 185, 129, 0.34), rgba(251, 191, 36, 0.24));
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1.5px rgba(52, 211, 153, 0.65);
+  }
+  .tab-pane { display: none; animation: fadeIn 0.38s var(--ease-expo); }
+  .tab-pane.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Split Timeline (Slide 8) */
+  .split-bar { display: grid; grid-template-columns: 7fr 2.2fr 2.2fr; gap: 12px; margin: 12px 0 18px; }
+  .split-seg { padding: 14px 18px; border-radius: 16px; }
+  .split-seg.train { background: rgba(16, 185, 129, 0.22); border: 1.5px solid rgba(52, 211, 153, 0.55); }
+  .split-seg.val { background: rgba(251, 191, 36, 0.18); border: 1.5px solid rgba(251, 191, 36, 0.58); }
+  .split-seg.test { background: rgba(34, 211, 238, 0.16); border: 1.5px solid rgba(34, 211, 238, 0.52); }
+  .split-seg .role { font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 3px; }
+  .split-seg .yrs { font-family: "Syne", sans-serif; font-size: 22px; font-weight: 800; color: #ffffff; }
+  .split-seg .meta { font-size: 13px; color: var(--ink-body); margin-top: 3px; }
+
+  /* Animated Feature Bars */
+  .feat-row { margin-bottom: 12px; }
+  .feat-top { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; margin-bottom: 5px; }
+  .feat-top strong { color: #ffffff; }
+  .feat-top span { font-family: "JetBrains Mono", monospace; color: var(--gold); font-weight: 700; }
+  .feat-track { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+  .feat-fill {
+    height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--teal-ouk), var(--emerald), var(--gold));
+    width: 0; transition: width 1.1s var(--ease-expo);
+  }
+  .slide.active .feat-fill { width: var(--w); }
+
+  /* Architecture Flow (Slide 9) */
+  .arch-flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 10px; }
+  .arch-node { padding: 20px 18px; transition: transform 0.3s var(--ease-expo), border-color 0.3s; }
+  .arch-node:hover { transform: translateY(-4px); border-color: var(--gold); }
+  .arch-step { font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700; color: var(--gold); letter-spacing: 0.1em; margin-bottom: 7px; }
+  .arch-node h3 { font-family: "Space Grotesk", sans-serif; font-size: 19px; color: #ffffff; margin-bottom: 10px; }
+  .arch-node ul { list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; color: var(--ink-body); }
+  .arch-node ul li::before { content: "→ "; color: var(--emerald); font-weight: 800; }
+  .pulse-dot { animation: flowPulse 3.4s linear infinite; }
+  @keyframes flowPulse {
+    0% { offset-distance: 0%; opacity: 0; }
+    12% { opacity: 1; }
+    88% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
+
+  /* Interactive County Simulator (Slide 12) */
+  .county-switch { display: inline-flex; gap: 10px; }
+  .county-btn {
+    padding: 10px 20px; border-radius: 12px;
+    border: 1.5px solid rgba(52, 211, 153, 0.36);
+    background: rgba(7, 27, 20, 0.90);
+    color: var(--ink-body);
+    font-family: "Space Grotesk", sans-serif; font-size: 15px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    transition: all 0.25s var(--ease-expo);
+  }
+  .county-btn:hover { border-color: var(--gold); color: #ffffff; }
+  .county-btn.active {
+    background: linear-gradient(120deg, rgba(16, 185, 129, 0.34), rgba(251, 191, 36, 0.22));
+    border-color: var(--gold); color: #ffffff;
+    box-shadow: 0 8px 26px rgba(16, 185, 129, 0.28);
+  }
+  .county-btn.alert.active {
+    background: linear-gradient(120deg, rgba(251, 113, 85, 0.36), rgba(251, 191, 36, 0.22));
+    border-color: var(--coral-ouk);
+  }
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+  .gauge-svg { width: 190px; height: 190px; transform: rotate(-90deg); }
+  .gauge-bg { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 14; }
+  .gauge-arc {
+    fill: none; stroke: var(--emerald); stroke-width: 14; stroke-linecap: round;
+    stroke-dasharray: 502.65; stroke-dashoffset: 502.65;
+    transition: stroke-dashoffset 0.85s var(--ease-expo), stroke 0.4s ease;
+  }
+  .gauge-center { position: relative; margin-top: -132px; margin-bottom: 48px; text-align: center; }
+  .gauge-score { font-family: "Syne", sans-serif; font-size: 52px; font-weight: 800; line-height: 1; color: #ffffff; }
+  .gauge-band { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.12em; margin-top: 6px; }
+  .vitals-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .vital-box {
+    padding: 11px 13px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .vital-box small { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-label); margin-bottom: 3px; }
+  .vital-box strong { font-family: "Space Grotesk", sans-serif; font-size: 18px; color: #ffffff; }
+  .shap-row { display: grid; grid-template-columns: 165px 1fr 62px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13.5px; font-weight: 600; }
+  .shap-bar-bg { height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+  .shap-bar-fill { height: 100%; border-radius: 999px; transition: width 0.7s var(--ease-expo); }
+
+  /* Lists (Limitations, Roadmap, References) */
+  .check-list { list-style: none; display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .check-list li { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; line-height: 1.5; color: var(--ink-body); }
+  .check-badge {
+    flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px;
+    display: grid; place-items: center; font-size: 13px; font-weight: 800;
+  }
+  .check-badge.honest { background: rgba(251, 191, 36, 0.20); color: var(--gold); border: 1.5px solid rgba(251, 191, 36, 0.5); }
+  .check-badge.next { background: rgba(16, 185, 129, 0.22); color: var(--emerald); border: 1.5px solid rgba(52, 211, 153, 0.5); }
+
+  .ref-list { list-style: none; display: flex; flex-direction: column; gap: 11px; }
+  .ref-list li {
+    padding: 10px 14px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-left: 3px solid var(--emerald);
+    font-size: 13.2px; line-height: 1.48; color: var(--ink-body);
+  }
+  .ref-list li strong { color: #ffffff; }
+  .ref-list.gold li { border-left-color: var(--gold); }
+
+  /* Finale 47-County Constellation */
+  .constellation-box {
+    position: relative;
+    height: clamp(350px, 54vh, 500px);
+    border-radius: 24px;
+    background: radial-gradient(circle at 50% 48%, rgba(16, 85, 58, 0.65), rgba(4, 17, 12, 0.94));
+    border: 2px solid rgba(52, 211, 153, 0.42);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .constellation-box canvas { width: 100%; height: 100%; display: block; }
+  .constellation-label {
+    position: absolute; bottom: 14px; left: 18px; right: 18px;
+    display: flex; justify-content: space-between;
+    font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700;
+    color: var(--ink-soft); pointer-events: none;
+  }
+
+  /* ==================== FLOATING PRESENTER DOCK ==================== */
+  .dock {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 60;
+    display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(5, 20, 15, 0.92);
+    border: 1.5px solid rgba(52, 211, 153, 0.38);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  }
+  .dock-btn {
+    border: none; background: transparent; color: #eef9f3;
+    padding: 7px 12px; border-radius: 999px;
+    font-family: "Plus Jakarta Sans", sans-serif; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: background 0.2s, color 0.2s;
+  }
+  .dock-btn:hover { background: rgba(52, 211, 153, 0.22); color: #ffffff; }
+  .dock-btn.active { background: rgba(251, 191, 36, 0.24); color: var(--gold); }
+  .dock-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.16); }
+  .dock-counter { font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--emerald); padding: 0 8px; font-weight: 700; }
+
+  /* Presenter Script Drawer */
+  .notes-drawer {
+    position: fixed; right: 24px; bottom: 74px; width: min(460px, calc(100vw - 48px));
+    padding: 18px 22px; border-radius: 18px;
+    background: rgba(4, 18, 13, 0.96);
+    border: 1.5px solid rgba(251, 191, 36, 0.52);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+    z-index: 65; transform: translateY(18px); opacity: 0; pointer-events: none;
+    transition: all 0.3s var(--ease-expo);
+  }
+  .notes-drawer.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .notes-head { display: flex; justify-content: space-between; margin-bottom: 10px; font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700; color: var(--gold); text-transform: uppercase; }
+  .notes-body { font-size: 14px; line-height: 1.6; color: #ffffff; }
+
+  /* Slide Overview Grid */
+  .overview-modal {
+    position: fixed; inset: 0; z-index: 75;
+    background: rgba(3, 13, 9, 0.96); backdrop-filter: blur(20px);
+    display: none; flex-direction: column; padding: 34px 5vw; overflow-y: auto;
+  }
+  .overview-modal.open { display: flex; }
+  .overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 14px; margin-top: 20px; }
+  .ov-card {
+    padding: 15px 16px; border-radius: 16px;
+    background: rgba(9, 32, 23, 0.92);
+    border: 1.5px solid rgba(52, 211, 153, 0.28);
+    cursor: pointer; transition: all 0.22s;
+  }
+  .ov-card:hover, .ov-card.current { border-color: var(--gold); transform: translateY(-3px); background: rgba(14, 45, 32, 0.96); }
+  .ov-card small { font-family: "JetBrains Mono", monospace; color: var(--emerald); font-size: 11px; font-weight: 700; }
+  .ov-card strong { display: block; margin-top: 6px; font-family: "Space Grotesk", sans-serif; font-size: 15px; color: #ffffff; }
+  .ov-card span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--ink-soft); }
+
+  /* Fullscreen Image / Chart Lightbox Zoom Modal */
+  .lightbox {
+    position: fixed; inset: 0; z-index: 95;
+    background: rgba(2, 10, 7, 0.95);
+    backdrop-filter: blur(18px);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 28px; cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img {
+    max-width: 92vw; max-height: 82vh;
+    object-fit: contain; border-radius: 16px;
+    background: #ffffff; padding: 6px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8);
+  }
+  .lightbox img.dark-photo { background: transparent; padding: 0; border: 2px solid rgba(251, 191, 36, 0.55); }
+  .lightbox-cap {
+    margin-top: 14px; padding: 8px 18px; border-radius: 999px;
+    background: rgba(8, 28, 20, 0.92); border: 1px solid rgba(52, 211, 153, 0.45);
+    font-size: 14px; font-weight: 600; color: #ffffff;
+  }
+
+  @media (max-width: 980px) {
+    .hero-layout, .split-55-45, .split-48-52, .split-50-50 { grid-template-columns: 1fr; }
+    .grid-3, .grid-4, .arch-flow { grid-template-columns: repeat(2, 1fr); }
+    .split-bar { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top-progress"><div class="top-progress-fill" id="progressFill"></div></div>
+
+<!-- Persistent Official Open University of Kenya Header (Slides 2–14) -->
+<header class="uni-header hidden" id="uniHeader">
+  <div class="uni-brand-pill">
+    <img src="assets/ouk_logo_full.png" alt="Open University of Kenya Official Crest" />
+    <span>BSc Data Science · Capstone Defense 2026</span>
+  </div>
+  <div class="uni-slide-tag" id="headerSection">01 / 15 · INTRO</div>
+</header>
+
+<main class="deck" id="deck">
+
+  <!-- ==================== SLIDE 01: SPECTACULAR UNIVERSITY TITLE & INTRO ==================== -->
+  <section class="slide hero-pad active" data-section="TITLE" data-title="AgriShield — OUK Capstone Title" data-time="0:00 – 0:25"
+    data-notes="Good day panel members, supervisor Dr. Irene Sitawa, and colleagues. We are Team AgriShield from the Open University of Kenya. Today we present AgriShield — an agentic, hierarchical predictive intelligence system designed to turn 11 years of open satellite and climate data into calibrated crop and livestock forage stress intelligence across all 47 Kenyan counties.">
+    <img src="assets/hero_kenya_farmland.jpg" alt="Kenyan Highlands & Rift Valley Sunrise" class="bg-photo" />
+    <div class="scrim-hero"></div>
+    <canvas class="fx-canvas" id="introCanvas"></canvas>
+
+    <div class="slide-inner">
+      <div class="hero-layout">
+        <div>
+          <div class="ouk-crest-bar reveal d1">
+            <img src="assets/ouk_logo_full.png" alt="Open University of Kenya Logo" />
+            <div class="ouk-crest-divider"></div>
+            <div class="ouk-crest-meta">
+              <strong>School of Science &amp; Technology</strong>
+              <span>BSc Data Science Capstone Defense · 2026</span>
+            </div>
+          </div>
+
+          <h1 class="hero-title reveal d2">AgriShield</h1>
+          <p class="hero-tagline reveal d3">
+            A Hierarchical, Agentic AI Predictive Intelligence System for
+            <span style="color:var(--emerald);">Crop Yield</span> &amp;
+            <span style="color:var(--gold);">Livestock Forage Risk</span> across Kenya's 47 Counties.
+          </p>
+
+          <div class="meta-row reveal d4">
+            <div class="meta-chip"><strong>47</strong> Counties</div>
+            <div class="meta-chip"><strong>6,204</strong> Clean County-Months</div>
+            <div class="meta-chip"><strong>XGBoost + TreeSHAP</strong></div>
+            <div class="meta-chip"><strong>Gria</strong> Agentic AI</div>
+          </div>
+
+          <button class="cta-btn reveal d5" onclick="goNext()">
+            Start Defense Presentation <span>→</span>
+          </button>
+        </div>
+
+        <div class="panel panel-gold reveal d4" style="padding: 24px; display:flex; flex-direction:column; gap:13px;">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; letter-spacing:0.12em; color:var(--gold); text-transform:uppercase;">Research Team · Open University of Kenya</div>
+          <div class="team-row">
+            <div><strong>Edusei Lisamba</strong><small>ST01/0149/2025</small></div>
+            <span class="team-role">Lead · ML &amp; Backend</span>
+          </div>
+          <div class="team-row">
+            <div><strong>David Livingstone</strong><small>ST01/111/2025</small></div>
+            <span class="team-role">Research &amp; Data Pipeline</span>
+          </div>
+          <div class="team-row">
+            <div><strong>Zoe Agumbi</strong><small>ST01/50585/2024</small></div>
+            <span class="team-role">Frontend UX Architect</span>
+          </div>
+          <div style="border-top: 1px solid rgba(255,255,255,0.14); padding-top: 12px; display:flex; justify-content:space-between; align-items:center; font-size:13.5px;">
+            <span style="color:var(--ink-soft);">Supervisor: <strong style="color:#ffffff;">Dr. Irene Sitawa</strong></span>
+            <span class="tag gold">6 MIN PACING</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 02: UNIVERSITY PRESENTATION OUTLINE / AGENDA ==================== -->
+  <section class="slide" data-section="OUTLINE" data-title="Presentation Outline" data-time="0:25 – 0:45"
+    data-notes="Here is our roadmap for today's defense, following the full six-chapter Open University of Kenya capstone structure: starting from Kenya's food-security problem and research objectives, through literature gap analysis, our 11-year data pipeline and EDA proof, our four regularized ML models, system engineering and testing, a live December 2026 interactive county demo, and honest limitations plus references.">
+    <img src="assets/bg_green_harvest_abundance.jpg" alt="Sunlit emerald Kenyan highland terraces" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow teal reveal d1"><span class="dot"></span> Defense Structure · Chapters 1 – 6</div>
+      <h2 class="slide-title reveal d2">Presentation <span class="accent">Agenda</span></h2>
+
+      <div class="split-55-45 reveal d3" style="margin-top: 14px;">
+        <div class="panel" style="padding: 18px; display:grid; grid-template-columns:1fr 1fr; gap:11px;">
+          <div class="agenda-item" onclick="goToSlide(2)">
+            <div class="agenda-num">01</div>
+            <div><strong>Problem &amp; Objectives</strong><span>Ch. 1 · GDP stakes, Last-Mile Gap &amp; 4 Objectives</span></div>
+          </div>
+          <div class="agenda-item" onclick="goToSlide(4)">
+            <div class="agenda-num">02</div>
+            <div><strong>Literature &amp; Gap</strong><span>Ch. 2 · FEWS NET, Micro-Apps vs. AgriShield</span></div>
+          </div>
+          <div class="agenda-item" onclick="goToSlide(5)">
+            <div class="agenda-num">03</div>
+            <div><strong>Data Pipeline &amp; EDA</strong><span>Ch. 3 · 6,204 clean rows &amp; real maize charts</span></div>
+          </div>
+          <div class="agenda-item" onclick="goToSlide(7)">
+            <div class="agenda-num">04</div>
+            <div><strong>Features &amp; Architecture</strong><span>Ch. 4 · Forward split &amp; 4-tier cloud system</span></div>
+          </div>
+          <div class="agenda-item" onclick="goToSlide(9)">
+            <div class="agenda-num">05</div>
+            <div><strong>ML Results &amp; Testing</strong><span>Ch. 5 · 4 well-fitted models &amp; 115 tests</span></div>
+          </div>
+          <div class="agenda-item" onclick="goToSlide(11)">
+            <div class="agenda-num">06</div>
+            <div><strong>Live Demo &amp; Outlook</strong><span>Ch. 6 · Dec 2026 simulator, limits &amp; refs</span></div>
+          </div>
+        </div>
+
+        <div class="media-showcase" onclick="openLightbox('assets/kenya_weather_radar_fields.jpg', 'Kenyan highland farmland transitioning to arid savannah under convective seasonal rainfall.', true)">
+          <img src="assets/kenya_weather_radar_fields.jpg" alt="Kenyan agricultural valley and seasonal rainfall clouds" class="photo-big" />
+          <div class="media-caption-bar">
+            <span>From fertile highlands to arid plains — one unified system for 47 counties.</span>
+            <span class="zoom-chip">🔍 ZOOM</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 03: BACKGROUND & PROBLEM STATEMENT (CH. 1) ==================== -->
+  <section class="slide" data-section="CH 1 · PROBLEM" data-title="Background & Problem Statement" data-time="0:45 – 1:15"
+    data-notes="Agriculture is Kenya's economic backbone, generating 33% of GDP and supporting over 75% of rural households. Because most farming and pastoralism is rain-fed, droughts in 2017 and 2022 crashed national maize harvests to 35.4 million and 34.3 million bags. Satellite feeds exist, yet Magrin et al. (2020) show they fail at the 'last mile': systems remain reactive, split crops from livestock, and give officers raw indices without plain-English interpretation.">
+    <img src="assets/bg_turkana_rangeland_dusk.jpg" alt="Arid Turkana pastoral savannah at golden dusk" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow reveal d1"><span class="dot"></span> Chapter 1 · Background &amp; Problem Statement</div>
+      <h2 class="slide-title reveal d2">Climate Shocks Hit Fast. Warnings Fail at the <span class="accent">Last Mile</span>.</h2>
+
+      <div class="split-48-52 reveal d3" style="margin-top: 14px;">
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="panel stat-card">
+            <div style="display:flex; justify-content:space-between; align-items:baseline;">
+              <div class="stat-num" data-count="33" data-suffix="%">33%</div>
+              <span class="tag">WORLD BANK, 2021</span>
+            </div>
+            <div class="stat-title">Of Kenya's GDP &amp; &gt;75% of Rural Livelihoods</div>
+            <div class="stat-desc">Predominantly rain-fed smallholder crop farming and pastoralist grazing — directly exposed to delayed rains, heat waves, and drought.</div>
+          </div>
+
+          <div class="panel stat-card">
+            <div style="display:flex; justify-content:space-between; align-items:baseline;">
+              <div class="stat-num alert" data-count="34.3" data-suffix="M" data-dec="1">34.3M</div>
+              <span class="tag coral">FAOSTAT / KNBS</span>
+            </div>
+            <div class="stat-title">2022 National Maize Crash (90kg Bags · 1,449 kg/ha)</div>
+            <div class="stat-desc">Severe droughts slashed maize output in both <strong>2017 (35.4M bags)</strong> and <strong>2022 (34.3M bags)</strong> alongside heavy pastoral herd losses.</div>
+          </div>
+
+          <div class="panel panel-gold stat-card">
+            <div class="stat-title" style="color:var(--gold);">The "Last-Mile Gap" (Magrin et al., 2020)</div>
+            <div class="stat-desc">Existing early warning systems are <strong>reactive</strong>, <strong>silo crops from livestock</strong>, and deliver technical GIS maps that county officers cannot rapidly turn into field action.</div>
+          </div>
+        </div>
+
+        <div class="media-showcase" onclick="openLightbox('assets/arid_pastoral_contrast.jpg', 'The Kenyan reality AgriShield bridges: rain-fed maize farming directly bordering arid pastoral livestock rangelands.', true)">
+          <img src="assets/arid_pastoral_contrast.jpg" alt="Lush Kenyan maize crop bordering arid pastoral rangeland" class="photo-big" />
+          <div class="media-caption-bar">
+            <span>Dual Exposure: Staple maize crops &amp; pastoral grazing share the same climate risk.</span>
+            <span class="zoom-chip">🔍 ZOOM</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 04: RESEARCH OBJECTIVES (CH. 1) ==================== -->
+  <section class="slide" data-section="CH 1 · OBJECTIVES" data-title="Main & Specific Research Objectives" data-time="1:15 – 1:40"
+    data-notes="Our general objective was to build an agentic, hierarchical machine learning system that scores county-level crop and livestock forage stress and produces automated plain-English decision support. Specifically, we set four clear objectives — identifying key predictors, benchmarking four models against a Logistic Regression baseline, integrating Gria agentic AI for plain-English insights and PDFs, and deploying an accessible Streamlit app for county officers — all four achieved and verified.">
+    <img src="assets/bg_green_harvest_abundance.jpg" alt="Thriving highland Kenyan farms" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow gold reveal d1"><span class="dot"></span> Chapter 1 · Study Aim &amp; Specific Objectives</div>
+      <h2 class="slide-title reveal d2">Four Clear Objectives — <span class="accent">All Verified &amp; Delivered</span></h2>
+
+      <div class="split-55-45 reveal d3" style="margin-top: 14px;">
+        <div class="panel" style="padding: 20px; display:flex; flex-direction:column; gap:11px;">
+          <div style="padding: 13px 16px; border-radius: 14px; background: linear-gradient(120deg, rgba(16,185,129,0.22), rgba(251,191,36,0.14)); border: 1.5px solid rgba(251,191,36,0.45);">
+            <div style="font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; color:var(--gold); letter-spacing:0.1em; margin-bottom:4px;">GENERAL OBJECTIVE (SECTION 1.3.1)</div>
+            <div style="font-size:14.5px; line-height:1.48; color:#ffffff; font-weight:600;">
+              Develop an agentic, hierarchical ML system predicting county-specific crop &amp; livestock forage risk across all 47 counties with automated decision-support reporting.
+            </div>
+          </div>
+
+          <div class="obj-row">
+            <span class="obj-badge">OBJ 1</span>
+            <div><strong>Identify Key Environmental &amp; Demographic Indicators</strong><span>16 leakage-free predictors from MODIS, CHIRPS, NASA POWER &amp; KNBS 2019.</span></div>
+          </div>
+          <div class="obj-row">
+            <span class="obj-badge">OBJ 2</span>
+            <div><strong>Train &amp; Compare 4 ML Models vs. Linear Baseline</strong><span>LogReg, Random Forest, LightGBM &amp; XGBoost — all 4 well-fitted; XGBoost wins #1.</span></div>
+          </div>
+          <div class="obj-row">
+            <span class="obj-badge">OBJ 3</span>
+            <div><strong>Integrate Agentic AI (Gria) &amp; Automated PDF Reports</strong><span>TreeSHAP drivers translated into plain English + branded ReportLab PDF snapshots.</span></div>
+          </div>
+          <div class="obj-row">
+            <span class="obj-badge">OBJ 4</span>
+            <div><strong>Deploy a User-Friendly County Officer Web Prototype</strong><span>Decoupled FastAPI backend + offline-ready 47-county Streamlit dashboard.</span></div>
+          </div>
+        </div>
+
+        <div class="media-showcase" onclick="openLightbox('assets/kenyan_agronomist_tablet.jpg', 'Target User: County Agricultural & Livestock Extension Officers accessing clear geospatial intelligence right in the field.', true)">
+          <img src="assets/kenyan_agronomist_tablet.jpg" alt="Kenyan agricultural extension officer using county geospatial tablet in maize field" class="photo-big" />
+          <div class="media-caption-bar">
+            <span>Designed for County Officers: Clear visual maps &amp; plain-English field guidance.</span>
+            <span class="zoom-chip">🔍 ZOOM</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 05: LITERATURE REVIEW & RESEARCH GAP (CH. 2) ==================== -->
+  <section class="slide" data-section="CH 2 · LITERATURE" data-title="Literature Review & Research Gap" data-time="1:40 – 2:05"
+    data-notes="In Chapter 2, we reviewed three classes of existing solutions. Macro GIS systems like FEWS NET and FAO SWALIM are accurate but require GIS specialists and lack automated local briefs. Micro AgriTech apps focus on single-leaf scans and ignore pastoral forage or county aggregation. Standard ML dashboards are black boxes. AgriShield closes BOTH the hierarchical crop-plus-livestock gap and the interpretability automation gap identified by Kamilaris (2018), Li et al. (2023), and Wang et al. (2024).">
+    <img src="assets/bg_research_hub_kenya.jpg" alt="Modern Kenyan university data science research hub" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow teal reveal d1"><span class="dot"></span> Chapter 2 · Literature Review &amp; Gap Analysis (Table 2.1)</div>
+      <h2 class="slide-title reveal d2">Closing Two Critical <span class="accent">Research Gaps</span></h2>
+
+      <div class="panel reveal d3" style="padding: 16px 20px; margin-top: 12px; overflow-x:auto;">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Existing Solution Type</th>
+              <th>Examples</th>
+              <th>Key Strength</th>
+              <th>Critical Gap / Limitation</th>
+              <th>How AgriShield Improves It</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong style="color:#ffffff;">Macro GIS Early Warning</strong></td>
+              <td>FEWS NET, FAO SWALIM, NDMA</td>
+              <td>High satellite accuracy; regional macro visibility</td>
+              <td>Complex GIS layers needing specialists; no instant county PDF briefs</td>
+              <td><strong style="color:var(--emerald);">Gria AI + TreeSHAP</strong> translates scores into plain English &amp; 1-click PDFs</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#ffffff;">Micro-Level AgriTech Apps</strong></td>
+              <td>Leaf disease scanners, weather apps</td>
+              <td>Simple smartphone interface for individual farmers</td>
+              <td>Single-farm only; ignores livestock forage &amp; county planning scale</td>
+              <td><strong style="color:var(--emerald);">47-County Hierarchy</strong> uniting crop farming &amp; pastoral forage ratios</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#ffffff;">Standard ML Dashboards</strong></td>
+              <td>Academic yield predictors</td>
+              <td>Strong predictive accuracy on historical data</td>
+              <td>Black-box scores; static plots; users manually interpret &amp; write reports</td>
+              <td><strong style="color:var(--emerald);">Interactive Live Simulator</strong> + exact SHAP attributions + automated snapshots</td>
+            </tr>
+            <tr class="highlight">
+              <td>🏆 AgriShield (2026)</td>
+              <td>OUK Research Prototype</td>
+              <td>Well-fitted XGBoost + TreeSHAP + Gria AI + 47 Counties</td>
+              <td>NDVI proxy baseline (next: KNBS county yields)</td>
+              <td>Bridges Dual Crop+Livestock &amp; Interpretability Gaps in one platform</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-3 reveal d4" style="margin-top: 16px;">
+        <div class="panel" style="padding: 14px 16px;">
+          <div class="tag" style="margin-bottom:6px;">KAMILARIS &amp; PRENAFETA-BOLDÚ (2018)</div>
+          <div style="font-size:13.5px; color:var(--ink-body);">Tree ensembles (XGBoost, RF) outperform linear baselines on non-linear weather-soil interactions.</div>
+        </div>
+        <div class="panel" style="padding: 14px 16px;">
+          <div class="tag gold" style="margin-bottom:6px;">LI ET AL. (2023) · TZOUNAS (2023)</div>
+          <div style="font-size:13.5px; color:var(--ink-body);">Pairing XAI attributions with natural-language LLM summaries significantly boosts officer trust &amp; adoption.</div>
+        </div>
+        <div class="panel" style="padding: 14px 16px;">
+          <div class="tag teal" style="margin-bottom:6px;">WANG ET AL. (2024) · HANSEN (2019)</div>
+          <div style="font-size:13.5px; color:var(--ink-body);">Tool-calling agentic workflows convert complex early-warning analytics into timely early action.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 06: METHODOLOGY & 11-YEAR CLEAN DATA (CH. 3) ==================== -->
+  <section class="slide" data-section="CH 3 · METHODOLOGY" data-title="Methodology & 11-Year Data Pipeline" data-time="2:05 – 2:30"
+    data-notes="Chapter 3 applies a predictive analysis and experimental research design across all 47 Kenyan counties from January 2015 through December 2025 — 132 months, yielding exactly 6,204 clean county-months. We merged five authoritative open sources — MODIS NDVI, CHIRPS rainfall, NASA POWER temperature and root-zone soil wetness, KNBS 2019 census vulnerability shares, and FAOSTAT maize yields — locked with SHA-256 provenance manifests and explicit imputation flags.">
+    <img src="assets/bg_cloud_data_network.jpg" alt="Orbital telemetry network above Kenya" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow reveal d1"><span class="dot"></span> Chapter 3 · Research Design &amp; Data Pipeline</div>
+      <h2 class="slide-title reveal d2"><span class="accent">6,204</span> Verified County-Months from 5 Open Sources</h2>
+
+      <div class="split-55-45 reveal d3" style="margin-top: 14px;">
+        <div class="panel" style="padding: 18px 20px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--gold); letter-spacing:0.1em;">HARMONISED PANEL · 47 COUNTIES × 132 MONTHS</span>
+            <span class="tag">SHA-256 VERIFIED</span>
+          </div>
+
+          <div class="obj-row">
+            <span class="obj-badge" style="color:var(--emerald); border-color:var(--border-emerald); background:rgba(16,185,129,0.16);">MODIS</span>
+            <div><strong>MODIS Satellite NDVI (WFP / HDX)</strong><span>Monthly vegetation greenness across all 47 counties (2015–2025).</span></div>
+          </div>
+          <div class="obj-row">
+            <span class="obj-badge" style="color:var(--teal-ouk); border-color:var(--border-teal); background:rgba(34,211,238,0.14);">CHIRPS</span>
+            <div><strong>CHIRPS Gridded Rainfall (UCSB)</strong><span>Monthly precipitation totals &amp; 3-month rolling rainfall sums.</span></div>
+          </div>
+          <div class="obj-row">
+            <span class="obj-badge">NASA</span>
+            <div><strong>NASA POWER Climate (T2M &amp; GWETROOT)</strong><span>Surface air temperature (°C) &amp; root-zone soil wetness (0–1).</span></div>
+          </div>
+          <div class="obj-row">
+            <span class="obj-badge" style="color:var(--coral-ouk); border-color:rgba(251,113,85,0.45); background:rgba(251,113,85,0.15);">KNBS</span>
+            <div><strong>KNBS 2019 Census + FAOSTAT Maize Yields</strong><span>County crop/livestock/irrigation shares &amp; national harvest validation.</span></div>
+          </div>
+
+          <div style="padding:10px 14px; border-radius:12px; background:rgba(16,185,129,0.15); border:1px solid rgba(52,211,153,0.35); font-size:13.5px; color:#ffffff;">
+            <strong>Zero Silent Imputation:</strong> All 132 boundary-lag fills are explicitly documented via <code style="color:var(--gold);">is_imputed</code> audit flags.
+          </div>
+        </div>
+
+        <div class="media-showcase" onclick="openLightbox('assets/satellite_ai_earth.jpg', 'Orbital Earth Observation over East Africa & Kenya — fusing MODIS vegetation reflectance, CHIRPS rainfall, and NASA POWER root-zone moisture.', true)">
+          <img src="assets/satellite_ai_earth.jpg" alt="Earth observation satellite view of Kenya vegetation contours" class="photo-big" />
+          <div class="media-caption-bar">
+            <span>11-Year Orbital Telemetry across all 47 Kenyan Counties (2015–2025).</span>
+            <span class="zoom-chip">🔍 ZOOM</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 07: BIG INTERACTIVE EDA VISUAL PROOF ==================== -->
+  <section class="slide" data-section="CH 3 · EDA" data-title="Exploratory Data Analysis (Big Real Charts)" data-time="2:30 – 3:00"
+    data-notes="Our Exploratory Data Analysis uncovered three foundational scientific facts — click any tab or click the chart to zoom fullscreen! First, national maize production crashes in 2017 and 2022 align closely with satellite NDVI drought troughs. Second, Kenya has a stark arid-versus-highland climate contrast from Turkana to Nyeri. Third, rainfall peaks in April and November while vegetation greenness peaks one month later in May and December — proving lagged NDVI is biologically critical.">
+    <img src="assets/kenya_weather_radar_fields.jpg" alt="Kenyan valley and seasonal rainfall clouds" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+        <div>
+          <div class="eyebrow reveal d1"><span class="dot"></span> Exploratory Data Analysis · Real Project Figures</div>
+          <h2 class="slide-title reveal d2" style="margin-bottom:0;">EDA Proof: Satellite Signals Track <span class="accent">Real Shocks</span></h2>
+        </div>
+        <div class="tab-bar reveal d2">
+          <button class="tab-btn active" onclick="switchGroupTab('eda', 0, this)">1. Maize Harvest Crash</button>
+          <button class="tab-btn" onclick="switchGroupTab('eda', 1, this)">2. Arid vs. Highland</button>
+          <button class="tab-btn" onclick="switchGroupTab('eda', 2, this)">3. Bimodal Rain Lag</button>
+          <button class="tab-btn" onclick="switchGroupTab('eda', 3, this)">4. 11-Year National Trend</button>
+        </div>
+      </div>
+
+      <div class="tab-pane active reveal d3" id="eda0">
+        <div class="panel chart-box" onclick="openLightbox('assets/maize_yield.png', 'Kenya National Maize Production & Yield (2015–2025): 2017 (35.4M bags) and 2022 (34.3M bags / 1,449 kg/ha) crashes mirror satellite drought troughs.', false)">
+          <div class="chart-paper tall"><img src="assets/maize_yield.png" alt="Kenya Maize Production and Yield 2015-2025" /></div>
+          <div class="chart-foot">
+            <span><strong style="color:var(--gold);">External Ground-Truth Validation:</strong> 2017 (35.4M bags) &amp; 2022 (34.3M bags) maize crashes confirm NDVI tracks real agricultural shocks.</span>
+            <span class="zoom-chip">🔍 CLICK CHART TO ZOOM FULLSCREEN</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="eda1">
+        <div class="panel chart-box" onclick="openLightbox('assets/arid_vs_green.png', 'Arid Pastoral vs. Highland Crop Counties: Stark NDVI & rainfall separation between Turkana/Mandera and Nyeri/Kericho.', false)">
+          <div class="chart-paper tall"><img src="assets/arid_vs_green.png" alt="Arid vs Green Counties Comparison" /></div>
+          <div class="chart-foot">
+            <span><strong style="color:var(--emerald);">County Heterogeneity:</strong> Turkana &amp; Wajir sit ~0.25 NDVI vs. Nyeri &amp; Kericho ~0.72 — justifying <strong>county-specific 25th-percentile baselines</strong>.</span>
+            <span class="zoom-chip">🔍 CLICK CHART TO ZOOM FULLSCREEN</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="eda2">
+        <div class="panel chart-box" onclick="openLightbox('assets/seasonal_cycle.png', 'Kenya Bimodal Seasonal Cycle: Long Rains peak in April & Short Rains in November; NDVI vegetation greenness responds 1 month later (May & December).', false)">
+          <div class="chart-paper tall"><img src="assets/seasonal_cycle.png" alt="Seasonal Cycle Rainfall and NDVI Lag" /></div>
+          <div class="chart-foot">
+            <span><strong style="color:var(--teal-ouk);">1-Month Biological Lag:</strong> Rainfall peaks in April &amp; November; NDVI peaks in May &amp; December — motivating lagged NDVI &amp; 3-month rainfall sums.</span>
+            <span class="zoom-chip">🔍 CLICK CHART TO ZOOM FULLSCREEN</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="eda3">
+        <div class="panel chart-box" onclick="openLightbox('assets/national_trends.png', '11-Year National Climate & Vegetation Trends across Kenya (2015–2025) highlighting 2017, 2021–2022 droughts and 2023–2024 El Niño recovery.', false)">
+          <div class="chart-paper tall"><img src="assets/national_trends.png" alt="National Trends 2015-2025" /></div>
+          <div class="chart-foot">
+            <span><strong style="color:var(--gold);">11-Year Regime Shifts:</strong> Captures both multi-season drought (2021–2022) and wet El Niño recovery (2024–2025) cleanly.</span>
+            <span class="zoom-chip">🔍 CLICK CHART TO ZOOM FULLSCREEN</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 08: LEAKAGE-FREE FEATURES & TEMPORAL SPLIT ==================== -->
+  <section class="slide" data-section="CH 3 · FEATURES" data-title="Leakage-Free Features & Forward Split" data-time="3:00 – 3:25"
+    data-notes="To prevent data leakage, we split the 11-year panel strictly forward in time: 2015–2021 to train, 2022–2023 validation to tune and select the champion, and 2024–2025 sealed as a final exam graded once. Every county threshold and feature baseline is fit only on past data. Automated checks verify zero peeking at current-month NDVI — leaving 16 honest clues led by Lagged NDVI Anomaly and our Forage Dryness Index.">
+    <img src="assets/bg_cloud_data_network.jpg" alt="Geospatial ML feature streams over East Africa" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow reveal d1"><span class="dot"></span> Leakage-Free Feature Engineering &amp; Target Definition</div>
+      <h2 class="slide-title reveal d2">Strict Forward-Time Split. <span class="accent">16 Clues</span>, Zero Peeking.</h2>
+
+      <div class="split-bar reveal d2">
+        <div class="split-seg train">
+          <div class="role" style="color:var(--emerald);">1 · Training Set (Fit)</div>
+          <div class="yrs">2015 – 2021</div>
+          <div class="meta"><strong>3,948 rows</strong> · 7 years · 24.1% stress</div>
+        </div>
+        <div class="split-seg val">
+          <div class="role" style="color:var(--gold);">2 · Validation (Select)</div>
+          <div class="yrs">2022 – 2023</div>
+          <div class="meta"><strong>1,128 rows</strong> · Picks #1 Champion</div>
+        </div>
+        <div class="split-seg test">
+          <div class="role" style="color:var(--teal-ouk);">3 · Sealed Holdout</div>
+          <div class="yrs">2024 – 2025</div>
+          <div class="meta"><strong>1,128 rows</strong> · Graded once</div>
+        </div>
+      </div>
+
+      <div class="split-48-52 reveal d3">
+        <div class="panel" style="padding: 20px 22px; display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--gold); letter-spacing:0.1em; margin-bottom:13px;">TOP 5 XGBOOST PREDICTORS (SHAP IMPORTANCE)</div>
+            <div class="feat-row"><div class="feat-top"><strong>1. Lagged NDVI Anomaly</strong><span>26.8%</span></div><div class="feat-track"><div class="feat-fill" style="--w:100%"></div></div></div>
+            <div class="feat-row"><div class="feat-top"><strong>2. Forage Dryness Index (FDI)</strong><span>15.3%</span></div><div class="feat-track"><div class="feat-fill" style="--w:57%"></div></div></div>
+            <div class="feat-row"><div class="feat-top"><strong>3. 3-Month Rainfall Total</strong><span>11.8%</span></div><div class="feat-track"><div class="feat-fill" style="--w:44%"></div></div></div>
+            <div class="feat-row"><div class="feat-top"><strong>4. Monthly Rainfall (mm)</strong><span>8.7%</span></div><div class="feat-track"><div class="feat-fill" style="--w:33%"></div></div></div>
+            <div class="feat-row" style="margin-bottom:0;"><div class="feat-top"><strong>5. 3-Month Lagged NDVI</strong><span>7.5%</span></div><div class="feat-track"><div class="feat-fill" style="--w:28%"></div></div></div>
+          </div>
+
+          <div style="margin-top:14px; padding:11px 14px; border-radius:12px; background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.4); font-size:13.2px; color:#ffffff;">
+            <strong>Target Rule:</strong> County-specific <strong>25th-percentile NDVI bar</strong> fit on <code style="color:var(--gold);">2015–2023</code> only — below bar = Stress (1), above = Normal (0).
+          </div>
+        </div>
+
+        <div class="panel chart-box" onclick="openLightbox('assets/feature_importance.png', 'Champion XGBoost Feature Importance across all 16 leakage-free predictors.', false)">
+          <div class="chart-paper"><img src="assets/feature_importance.png" alt="XGBoost Feature Importance Chart" /></div>
+          <div class="chart-foot">
+            <span>Real 16-feature ranking verified leakage-free via automated notebook checks.</span>
+            <span class="zoom-chip">🔍 ZOOM</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 09: SYSTEM ARCHITECTURE (CH. 4) ==================== -->
+  <section class="slide" data-section="CH 4 · DESIGN" data-title="4-Tier Production System Architecture" data-time="3:25 – 3:50"
+    data-notes="Chapter 4 details our decoupled four-tier software architecture. Tier 1 automates satellite ingestion and audit manifests. Tier 2 trains, regularizes, and SHA-256 locks the champion model. Tier 3 serves FastAPI endpoints with strict 422 range validation, PostgreSQL report snapshots, ReportLab PDFs, and our wall-clock-guarded Gria AI service. Tier 4 delivers an offline-capable Streamlit dashboard with zero ML binaries inside the UI.">
+    <img src="assets/satellite_ai_earth.jpg" alt="Earth observation orbital view over Kenya" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow teal reveal d1"><span class="dot"></span> Chapter 4 · System Design &amp; Cloud Architecture</div>
+      <h2 class="slide-title reveal d2">Decoupled <span class="accent">4-Tier Production Architecture</span></h2>
+
+      <svg style="width:100%; height:26px; margin:8px 0 4px;" viewBox="0 0 1200 26" preserveAspectRatio="none" class="reveal d2">
+        <line x1="60" y1="13" x2="1140" y2="13" stroke="rgba(52,211,153,0.45)" stroke-width="2.5" stroke-dasharray="8 8" />
+        <circle r="6" fill="#34d399" style="offset-path: path('M 60 13 L 1140 13');" class="pulse-dot" />
+        <circle r="5" fill="#fbbf24" style="offset-path: path('M 60 13 L 1140 13'); animation-delay: 1.7s;" class="pulse-dot" />
+      </svg>
+
+      <div class="arch-flow reveal d3">
+        <div class="panel arch-node">
+          <div class="arch-step">TIER 01 · DATA</div>
+          <h3>Ingestion Pipeline</h3>
+          <ul>
+            <li>MODIS, CHIRPS, NASA POWER, KNBS</li>
+            <li>47-county canonical crosswalk</li>
+            <li>SHA-256 raw manifest audit</li>
+            <li>Zero-gap temporal panel</li>
+          </ul>
+        </div>
+        <div class="panel arch-node">
+          <div class="arch-step">TIER 02 · ML + XAI</div>
+          <h3>Regularized Engine</h3>
+          <ul>
+            <li>6 reproducible Jupyter notebooks</li>
+            <li>Automated Well-Fitted Gate</li>
+            <li>XGBoost (SHA-256 locked)</li>
+            <li>Exact TreeSHAP (&lt; 10⁻⁶ error)</li>
+          </ul>
+        </div>
+        <div class="panel panel-gold arch-node">
+          <div class="arch-step">TIER 03 · API &amp; AI</div>
+          <h3>FastAPI + Gria AI</h3>
+          <ul>
+            <li>HTTP 422 range safety guardrails</li>
+            <li>18s wall-clock OpenRouter AI</li>
+            <li>Neon PostgreSQL + Alembic</li>
+            <li>ReportLab branded PDF engine</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal arch-node">
+          <div class="arch-step">TIER 04 · UX</div>
+          <h3>Streamlit Dashboard</h3>
+          <ul>
+            <li>Zero ML binaries in UI layer</li>
+            <li>Offline 47-county GeoJSON map</li>
+            <li>Manual, CSV &amp; What-If scoring</li>
+            <li>Key-isolated private history</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel panel-gold reveal d4" style="margin-top:18px; padding:16px 22px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+        <div style="font-size:14.5px; color:#ffffff; font-weight:600;">
+          <strong style="color:var(--gold);">Security &amp; KDPA (2019) Design:</strong> Zero farmer PII collected · Per-user workspace isolation · Strict server-side SHA-256 artifact check on startup.
+        </div>
+        <span class="tag">DEPLOYED: RENDER + STREAMLIT CLOUD</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 10: MODEL RESULTS & REAL DIAGNOSTIC PLOTS (CH. 5) ==================== -->
+  <section class="slide" data-section="CH 5 · RESULTS" data-title="4 Regularized Models — Champion Results" data-time="3:50 – 4:25"
+    data-notes="In Chapter 5, we trained and regularized all four candidate models until EVERY SINGLE ONE passed our automated Well-Fitted Health Gate — zero underfitting and zero overfitting. XGBoost won #1 on the 2022–2023 validation set with 97.31% ROC-AUC and a healthy 1.61x LogLoss ratio (cut down from 3.30x!), then delivered 95.92% accuracy and 0.0943 LogLoss on the sealed 2024–2025 holdout. Use the tabs to inspect our real learning curves, ROC/PR curves, and confusion matrices!">
+    <img src="assets/bg_cloud_data_network.jpg" alt="Regularized ML satellite telemetry pathways" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+        <div>
+          <div class="eyebrow reveal d1"><span class="dot"></span> Chapter 5 · Model Comparison &amp; Well-Fitted Proof</div>
+          <h2 class="slide-title reveal d2" style="margin-bottom:0;">All 4 Models <span class="accent">Well-Fitted</span>. XGBoost Wins #1.</h2>
+        </div>
+        <div class="tab-bar reveal d2">
+          <button class="tab-btn active" onclick="switchGroupTab('ml', 0, this)">Scoreboard</button>
+          <button class="tab-btn" onclick="switchGroupTab('ml', 1, this)">Learning Curves</button>
+          <button class="tab-btn" onclick="switchGroupTab('ml', 2, this)">Champion Chart</button>
+          <button class="tab-btn" onclick="switchGroupTab('ml', 3, this)">ROC &amp; PR Curves</button>
+          <button class="tab-btn" onclick="switchGroupTab('ml', 4, this)">Confusion Matrices</button>
+        </div>
+      </div>
+
+      <div class="tab-pane active reveal d3" id="ml0">
+        <div class="panel" style="padding: 16px 20px; overflow-x:auto;">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>Rank</th><th>Candidate Model</th><th>Val ROC-AUC (22–23)</th><th>Train–Val Gap</th><th>Val/Train LL</th><th>Holdout Acc (24–25)</th><th>Holdout F1</th><th>Holdout LL</th><th>Health Gate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="highlight">
+                <td>🏆 #1</td><td>XGBoost (Champion)</td><td>97.31%</td><td>+1.73%</td><td>1.61× <small style="color:var(--emerald);">(was 3.30×)</small></td><td>95.92%</td><td>0.6230</td><td>0.0943</td><td><span class="tag">Well-fitted</span></td>
+              </tr>
+              <tr>
+                <td>#2</td><td>Logistic Reg (Poly2+L2)</td><td>96.85%</td><td>+1.79%</td><td>1.44×</td><td>96.54%</td><td>0.6422</td><td>0.0932</td><td><span class="tag">Well-fitted</span></td>
+              </tr>
+              <tr>
+                <td>#3</td><td>LightGBM (Regularized)</td><td>96.84%</td><td>+1.92%</td><td>1.55×</td><td>95.66%</td><td>0.6260</td><td>0.1048</td><td><span class="tag">Well-fitted</span></td>
+              </tr>
+              <tr>
+                <td>#4</td><td>Random Forest (Pruned)</td><td>95.82%</td><td>+2.48%</td><td>1.51×</td><td>95.39%</td><td>0.5593</td><td>0.1206</td><td><span class="tag">Well-fitted</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="grid-3" style="margin-top:16px;">
+            <div style="padding:12px 15px; border-radius:14px; background:rgba(16,185,129,0.16); border:1px solid rgba(52,211,153,0.4); font-size:13.5px;">
+              <strong style="color:var(--emerald);">Eliminated Underfitting:</strong> Poly2+L2 cut LogReg Holdout LogLoss <strong>50×</strong> (4.685 → 0.093).
+            </div>
+            <div style="padding:12px 15px; border-radius:14px; background:rgba(251,191,36,0.14); border:1px solid rgba(251,191,36,0.45); font-size:13.5px;">
+              <strong style="color:var(--gold);">Eliminated Overfitting:</strong> XGBoost false alarms nearly halved (77 → 40) &amp; F1 jumped +0.09.
+            </div>
+            <div style="padding:12px 15px; border-radius:14px; background:rgba(34,211,238,0.14); border:1px solid rgba(34,211,238,0.42); font-size:13.5px;">
+              <strong style="color:var(--teal-ouk);">Mathematical Explainability:</strong> Exact TreeSHAP matches log-odds to <strong>&lt; 10⁻⁶</strong>.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="ml1">
+        <div class="panel chart-box" onclick="openLightbox('assets/learning_curves.png', 'XGBoost & LightGBM Learning Curves: Train & Validation LogLoss converge smoothly under early stopping with zero overfitting divergence.', false)">
+          <div class="chart-paper tall"><img src="assets/learning_curves.png" alt="Learning Curves" /></div>
+          <div class="chart-foot"><span><strong>Zero Overfitting Proof:</strong> Early-stopped training &amp; validation LogLoss stay tightly aligned.</span><span class="zoom-chip">🔍 CLICK TO ZOOM</span></div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="ml2">
+        <div class="panel chart-box" onclick="openLightbox('assets/model_comparison.png', 'Honest Champion Selection: Validation (2022–2023) vs. Sealed Holdout (2024–2025) across all 4 models.', false)">
+          <div class="chart-paper tall"><img src="assets/model_comparison.png" alt="Model Comparison Chart" /></div>
+          <div class="chart-foot"><span><strong>Honest Selection:</strong> Champion picked strictly on Validation (left), evaluated once on Holdout (right).</span><span class="zoom-chip">🔍 CLICK TO ZOOM</span></div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="ml3">
+        <div class="panel chart-box" onclick="openLightbox('assets/roc_pr_curves.png', 'ROC & Precision-Recall Curves across all 4 regularized models (98.6% Holdout ROC-AUC for XGBoost Champion).', false)">
+          <div class="chart-paper tall"><img src="assets/roc_pr_curves.png" alt="ROC and PR Curves" /></div>
+          <div class="chart-foot"><span><strong>Strong Discrimination:</strong> XGBoost reaches <strong>98.6% Holdout ROC-AUC</strong> with clean probability ranking.</span><span class="zoom-chip">🔍 CLICK TO ZOOM</span></div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="ml4">
+        <div class="panel chart-box" onclick="openLightbox('assets/confusion_matrices.png', 'Holdout Confusion Matrices (2024–2025): False alarms dropped nearly in half after removing artificial class-weight inflation.', false)">
+          <div class="chart-paper tall"><img src="assets/confusion_matrices.png" alt="Confusion Matrices" /></div>
+          <div class="chart-foot"><span><strong>Calibrated Alerts:</strong> Only 40 false alarms across 1,128 holdout county-months (down from 77).</span><span class="zoom-chip">🔍 CLICK TO ZOOM</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 11: SYSTEM TESTING & QUALITY ASSURANCE (CH. 5) ==================== -->
+  <section class="slide" data-section="CH 5 · TESTING" data-title="System Testing & Quality Assurance" data-time="4:25 – 4:45"
+    data-notes="Beyond accuracy metrics, a university engineering system must prove reliability under real-world failures. We verified AgriShield across six quality dimensions — achieving 115 out of 115 passing automated Pytest checks, zero Ruff lint issues, strict HTTP 422 rejection of out-of-range inputs, SHA-256 model integrity checks, exact TreeSHAP verification, and our 18-second wall-clock OpenRouter failover so stalled cloud LLM sockets never freeze the dashboard.">
+    <img src="assets/bg_research_hub_kenya.jpg" alt="Kenyan university engineering and verification lab" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow gold reveal d1"><span class="dot"></span> Chapter 5 · System Testing &amp; Quality Verification</div>
+      <h2 class="slide-title reveal d2"><span class="accent">115 / 115</span> Automated Tests Passing. Built to Never Fail Silently.</h2>
+
+      <div class="split-55-45 reveal d3" style="margin-top: 14px;">
+        <div class="panel" style="padding: 16px 18px;">
+          <table class="clean-table">
+            <thead>
+              <tr><th>Verification Layer</th><th>What Was Tested</th><th>Result</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong style="color:#ffffff;">Unit &amp; Integration Suite</strong></td>
+                <td>API scoring, DB snapshots, PDF export, CSV batch &amp; auth</td>
+                <td><span class="tag">115 / 115 PASS</span></td>
+              </tr>
+              <tr>
+                <td><strong style="color:#ffffff;">Input Safety Guardrails</strong></td>
+                <td>Out-of-range measurements fail closed unless opted-in</td>
+                <td><span class="tag gold">HTTP 422 SAFE</span></td>
+              </tr>
+              <tr>
+                <td><strong style="color:#ffffff;">Explainability Audit</strong></td>
+                <td>TreeSHAP sum vs. raw XGBoost log-odds margin</td>
+                <td><span class="tag teal">&lt; 10⁻⁶ ERROR</span></td>
+              </tr>
+              <tr>
+                <td><strong style="color:#ffffff;">Artifact Integrity</strong></td>
+                <td>Startup SHA-256 verification of `champion_model.joblib`</td>
+                <td><span class="tag">LOCKED</span></td>
+              </tr>
+              <tr>
+                <td><strong style="color:#ffffff;">Gria AI Resilience</strong></td>
+                <td>Strict 18s wall-clock abort &amp; instant model rotation on hang</td>
+                <td><span class="tag">VERIFIED</span></td>
+              </tr>
+              <tr>
+                <td><strong style="color:#ffffff;">Static Code Quality</strong></td>
+                <td>Full repository `ruff check .` lint &amp; style gate</td>
+                <td><span class="tag">0 WARNINGS</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="grid-3" style="grid-template-columns:1fr 1fr; gap:14px;">
+            <div class="panel panel-gold stat-card">
+              <div class="stat-num gold">115</div>
+              <div class="stat-title">Pytest Checks</div>
+              <div class="stat-desc">100% pass rate covering backend, ML, SHAP &amp; AI timeouts.</div>
+            </div>
+            <div class="panel stat-card">
+              <div class="stat-num">18s</div>
+              <div class="stat-title">AI Failover Guard</div>
+              <div class="stat-desc">Eliminated 267s stalled LLM hangs with instant socket abort.</div>
+            </div>
+          </div>
+
+          <div class="panel" style="padding: 18px 20px; flex:1; display:flex; flex-direction:column; justify-content:center; gap:10px;">
+            <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--emerald); letter-spacing:0.1em;">ZERO SILENT FAKE FALLBACKS POLICY</div>
+            <p style="font-size:14.5px; line-height:1.56; color:var(--ink-body);">
+              If the API server is offline or an LLM provider stalls, AgriShield <strong>never fabricates synthetic risk scores</strong>. Users see clear, honest status banners while preserving saved historical snapshots and offline GeoJSON map rendering.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 12: INTERACTIVE LIVE COUNTY SIMULATOR ==================== -->
+  <section class="slide" data-section="LIVE DEMO" data-title="Interactive Dec 2026 County Simulator" data-time="4:45 – 5:15"
+    data-notes="Let's demonstrate AgriShield live on verified December 2026 outlook data! Click Turkana — the champion flags 93 out of 100 (High Stress), driven by its severe negative NDVI anomaly and elevated Forage Dryness Index, matching FEWS NET's northwestern pastoral deficit. Now click Nakuru or Nyeri — under strong El Niño short rains, scores drop calmly to 0 out of 100, and Gria translates each county's exact drivers into practical field recommendations.">
+    <img id="simBgPhoto" src="assets/bg_turkana_rangeland_dusk.jpg" alt="Live county landscape background" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div>
+          <div class="eyebrow gold reveal d1"><span class="dot"></span> Interactive Live Demo · Verified Dec 2026 Outlook</div>
+          <h2 class="slide-title reveal d2" style="margin-bottom:0;">Inspect <span class="accent">XGBoost + TreeSHAP + Gria</span> Live</h2>
+        </div>
+        <div class="county-switch reveal d2">
+          <button class="county-btn" id="btnNakuru" onclick="setCounty('nakuru')">🌱 Nakuru</button>
+          <button class="county-btn alert active" id="btnTurkana" onclick="setCounty('turkana')">🔥 Turkana</button>
+          <button class="county-btn" id="btnNyeri" onclick="setCounty('nyeri')">⛰️ Nyeri</button>
+        </div>
+      </div>
+
+      <div class="split-48-52 reveal d3">
+        <div class="panel panel-gold gauge-wrap">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--gold); letter-spacing:0.11em; margin-bottom:6px;" id="simHeader">TURKANA COUNTY · 2026-12</div>
+          <svg class="gauge-svg" viewBox="0 0 180 180">
+            <circle class="gauge-bg" cx="90" cy="90" r="80"></circle>
+            <circle class="gauge-arc" id="gaugeArc" cx="90" cy="90" r="80"></circle>
+          </svg>
+          <div class="gauge-center">
+            <div class="gauge-score" id="simScore">93</div>
+            <div class="gauge-band" id="simBand" style="color:var(--coral-ouk);">HIGH STRESS</div>
+          </div>
+          <div style="width:100%; padding:14px 16px; border-radius:14px; background:rgba(4,18,13,0.78); border:1.5px solid rgba(52,211,153,0.34); font-size:13.8px; line-height:1.52; color:#ffffff;">
+            <strong style="color:var(--gold); display:block; margin-bottom:4px;">🌿 Gria Plain-English Field Brief:</strong>
+            <span id="simGria"></span>
+          </div>
+        </div>
+
+        <div class="panel" style="padding: 22px; display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--gold); letter-spacing:0.1em; margin-bottom:10px;">VERIFIED ENVIRONMENTAL MEASUREMENTS (RANGE-CHECKED)</div>
+            <div class="vitals-grid">
+              <div class="vital-box"><small>Rainfall</small><strong id="vRain">22.0 mm</strong></div>
+              <div class="vital-box"><small>Soil Moisture</small><strong id="vSoil">0.32</strong></div>
+              <div class="vital-box"><small>Temperature</small><strong id="vTemp">30.4 °C</strong></div>
+              <div class="vital-box"><small>Lagged NDVI</small><strong id="vNdvi">0.245</strong></div>
+              <div class="vital-box"><small>Forage Dryness</small><strong id="vFdi">0.84</strong></div>
+              <div class="vital-box"><small>Livestock Share</small><strong id="vLive">73.8%</strong></div>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--emerald); letter-spacing:0.1em; margin-bottom:12px;">TOP TREESHAP DRIVERS (LOG-ODDS CONTRIBUTIONS)</div>
+            <div id="shapContainer"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 13: LIMITATIONS & FUTURE ROADMAP (CH. 6) ==================== -->
+  <section class="slide" data-section="CH 6 · CONCLUSION" data-title="Limitations, Ethics & Recommendations" data-time="5:15 – 5:40"
+    data-notes="Chapter 6 reflects scientific honesty. AgriShield is a strong research foundation, not yet an operational official warning service: our target is an NDVI greenness proxy rather than measured county grain loss, and same-month weather totals require moving to true 1-month lead-time forecasts. Our roadmap is actionable: partner with KNBS and NDMA on ground-truth crop and pasture records, ingest seasonal forecasts on the 1st of each month, zoom down to ward level, and co-design Swahili and English advisories with county officers.">
+    <img src="assets/arid_pastoral_contrast.jpg" alt="Kenyan maize crops beside arid pastoral plains" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow gold reveal d1"><span class="dot"></span> Chapter 6 · Conclusion, Limitations &amp; Recommendations</div>
+      <h2 class="slide-title reveal d2">Honest About Today. <span class="accent">Clear Path to Operational Scale.</span></h2>
+
+      <div class="split-50-50 reveal d3" style="margin-top: 16px;">
+        <div class="panel panel-gold" style="padding: 24px;">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--gold); letter-spacing:0.11em;">HONEST PROTOTYPE BOUNDARIES</div>
+          <ul class="check-list">
+            <li><span class="check-badge honest">!</span><div><strong>NDVI Stress Proxy, Not Farm Loss:</strong> Measures satellite greenness dips — not confirmed county harvest tonnage or herd mortality.</div></li>
+            <li><span class="check-badge honest">!</span><div><strong>Research Prototype, Not Official Alert:</strong> Always directs officers to cross-verify with KMD, NDMA &amp; field scouts.</div></li>
+            <li><span class="check-badge honest">!</span><div><strong>Retrospective Weather Inputs:</strong> Uses same-month climate totals; true lead-time forecasting is our immediate next step.</div></li>
+            <li><span class="check-badge honest">!</span><div><strong>Ethical &amp; Privacy Guardrails:</strong> Fully compliant with Kenya Data Protection Act (2019) — zero personal farmer PII stored.</div></li>
+          </ul>
+        </div>
+
+        <div class="panel" style="padding: 24px;">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--emerald); letter-spacing:0.11em;">RECOMMENDED ROADMAP</div>
+          <ul class="check-list">
+            <li><span class="check-badge next">1</span><div><strong>KNBS &amp; Ministry Ground-Truth Targets:</strong> Train dedicated separate crop-yield and pasture-biomass models on verified county records.</div></li>
+            <li><span class="check-badge next">2</span><div><strong>True 1–3 Month Lead Forecasts:</strong> Consume live KMD / ECMWF seasonal forecasts available on the 1st of every month.</div></li>
+            <li><span class="check-badge next">3</span><div><strong>Sub-County &amp; Ward Granularity:</strong> Zoom from 47 counties down to ward hotspots for precision drought-relief targeting.</div></li>
+            <li><span class="check-badge next">4</span><div><strong>Bilingual Field Co-Design:</strong> Validate Gria advisories in Swahili &amp; English with county steering groups + B2G SaaS sustainability.</div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 14: KEY ACADEMIC REFERENCES ==================== -->
+  <section class="slide" data-section="REFERENCES" data-title="Key Academic References" data-time="5:40 – 5:50"
+    data-notes="Our work is firmly grounded in peer-reviewed agricultural AI literature, official Kenyan national statistics, and international climate data standards — summarized here in APA format.">
+    <img src="assets/bg_research_hub_kenya.jpg" alt="Academic research library in Kenya" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="eyebrow teal reveal d1"><span class="dot"></span> Academic Citations · APA 7th Edition</div>
+      <h2 class="slide-title reveal d2">Selected <span class="accent">References</span></h2>
+
+      <div class="split-50-50 reveal d3" style="margin-top: 14px;">
+        <div class="panel" style="padding: 20px;">
+          <ul class="ref-list">
+            <li><strong>World Bank. (2021).</strong> <em>Kenya Economic Update: Accelerating Agricultural Transformation.</em> World Bank Group.</li>
+            <li><strong>FAO. (2023).</strong> <em>The State of Food Security and Nutrition in the World 2023.</em> Food and Agriculture Organization.</li>
+            <li><strong>FEWS NET. (2024–2026).</strong> <em>Kenya Food Security Outlook.</em> Famine Early Warning Systems Network.</li>
+            <li><strong>KNBS. (2019, 2023).</strong> <em>Kenya Population &amp; Housing Census Vol. IV &amp; Economic Survey 2023.</em> Kenya National Bureau of Statistics.</li>
+            <li><strong>Kenya Data Protection Act. (2019).</strong> <em>Act No. 24 of 2019.</em> Government Printer, Nairobi.</li>
+          </ul>
+        </div>
+
+        <div class="panel panel-gold" style="padding: 20px;">
+          <ul class="ref-list gold">
+            <li><strong>Kamilaris, A., &amp; Prenafeta-Boldú, F. X. (2018).</strong> Deep learning in agriculture: A survey. <em>Computers &amp; Electronics in Agriculture, 147</em>, 70–90.</li>
+            <li><strong>Magrin, G. O., Travasso, M. I., &amp; Rodriguez, G. R. (2020).</strong> Operational challenges and the last-mile gap in climate EWS across Sub-Saharan Africa. <em>Climate Risk Management, 28</em>.</li>
+            <li><strong>Hansen, J., et al. (2019).</strong> Innovations in climate risk management &amp; agricultural EWS in East Africa. <em>Agricultural Systems, 170</em>, 102–113.</li>
+            <li><strong>Li, X., Zhang, Y., &amp; Wang, J. (2023).</strong> Trust and adoption of LLMs in agricultural decision support. <em>Computers &amp; Electronics in Agriculture, 212</em>.</li>
+            <li><strong>Wang, H., Liu, Q., &amp; Zhang, M. (2024).</strong> Agentic AI &amp; tool-calling LLMs in decision support. <em>AI Review, 57</em>(3). · <strong>Watanga, E. (2026).</strong> OUK Guidelines.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 15: MESMERISING FINALE ==================== -->
+  <section class="slide" data-section="FINALE · Q&A" data-title="Finale — 47 Counties, One Shield" data-time="5:50 – 6:15"
+    data-notes="On the right are all 47 real counties of Kenya — connected by one verified 11-year data pipeline, one well-fitted explainable XGBoost model, and one plain-English AI partner built at the Open University of Kenya for Kenyan agriculture. Thank you to our supervisor Dr. Irene Sitawa, the panel, and everyone here today. We warmly welcome your questions and are ready for a live application demo!">
+    <img src="assets/hero_kenya_farmland.jpg" alt="Kenyan highlands sunrise finale" class="bg-photo slide-bg" />
+    <div class="scrim-slide"></div>
+    <div class="slide-inner">
+      <div class="split-55-45" style="align-items:center;">
+        <div>
+          <div class="ouk-crest-bar reveal d1" style="margin-bottom:14px;">
+            <img src="assets/ouk_logo_full.png" alt="Open University of Kenya Logo" style="height:46px;" />
+            <div class="ouk-crest-divider" style="height:34px;"></div>
+            <div class="ouk-crest-meta">
+              <strong>Protecting Kenya's Food Security</strong>
+              <span>Open University of Kenya · Class of 2026</span>
+            </div>
+          </div>
+
+          <h1 class="hero-title reveal d2" style="font-size: clamp(44px, 5.4vw, 76px); margin-bottom:12px;">47 Counties.<br/>One Shield.</h1>
+          <p class="subtitle reveal d3" style="margin-bottom: 18px;">
+            Turning 11 years of open satellite intelligence into transparent, human-friendly climate resilience for Kenya's farmers, pastoralists, and county planners.
+          </p>
+
+          <div class="panel panel-gold reveal d4" style="padding: 18px 20px; margin-bottom: 18px;">
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; font-size:13.5px;">
+              <div><strong style="color:#ffffff; display:block;">Edusei Lisamba</strong><span style="color:var(--emerald); font-weight:600;">ML &amp; Backend</span></div>
+              <div><strong style="color:#ffffff; display:block;">David Livingstone</strong><span style="color:var(--emerald); font-weight:600;">Research &amp; Data</span></div>
+              <div><strong style="color:#ffffff; display:block;">Zoe Agumbi</strong><span style="color:var(--emerald); font-weight:600;">Frontend UX</span></div>
+            </div>
+            <div style="margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.14); font-size:13px; color:var(--ink-soft);">
+              Supervised by <strong style="color:#ffffff;">Dr. Irene Sitawa</strong> · BSc Data Science Capstone Defense (2026)
+            </div>
+          </div>
+
+          <div class="reveal d5" style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <button class="cta-btn" onclick="goToSlide(0)">Replay Intro ↺</button>
+            <span style="font-family:'Syne',sans-serif; font-size:22px; font-weight:800; color:var(--gold);">Thank You · Questions &amp; Live Demo?</span>
+          </div>
+        </div>
+
+        <div class="constellation-box reveal d3">
+          <canvas id="kenyaCanvas"></canvas>
+          <div class="constellation-label">
+            <span>LIVE 47-COUNTY CONSTELLATION</span>
+            <span style="color:var(--gold);">TURKANA · NAKURU · NYERI</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Floating Glass Presenter Dock -->
+<nav class="dock" aria-label="Presentation controls">
+  <button class="dock-btn" onclick="goPrev()" title="Previous (←)">← Prev</button>
+  <span class="dock-counter" id="slideCounter">01 / 15</span>
+  <button class="dock-btn" onclick="goNext()" title="Next (→ or Space)">Next →</button>
+  <span class="dock-sep"></span>
+  <button class="dock-btn" id="timerBtn" onclick="toggleTimer()" title="Start/Pause 6:00 Timer (T)">
+    ⏱ <span style="font-family:'JetBrains Mono',monospace; color:var(--gold);" id="timerDisplay">06:00</span>
+  </button>
+  <button class="dock-btn" id="notesBtn" onclick="toggleNotes()" title="Presenter Script (N)">📝 Script</button>
+  <button class="dock-btn" onclick="toggleOverview()" title="Slide Grid (G)">⊞ Grid</button>
+  <span class="dock-sep"></span>
+  <a class="dock-dl" href="downloads/AgriShield_OUK_Capstone_Defense.pptx" download="AgriShield_OUK_Capstone_Defense.pptx" onclick="showDlToast('Downloading PowerPoint (.pptx — 15 slides + speaker notes)...')" title="Download editable 16:9 PowerPoint deck">⬇ PPTX</a>
+  <a class="dock-dl pdf" href="downloads/AgriShield_OUK_Capstone_Defense.pdf" download="AgriShield_OUK_Capstone_Defense.pdf" onclick="showDlToast('Downloading Widescreen PDF (.pdf — 15 print-ready slides)...')" title="Download print-ready 16:9 PDF deck">⬇ PDF</a>
+  <button class="dock-btn" onclick="toggleFullscreen()" title="Fullscreen (F)">⛶</button>
+</nav>
+<div class="dl-toast" id="dlToast"></div>
+
+<!-- Presenter Script Drawer -->
+<aside class="notes-drawer" id="notesDrawer">
+  <div class="notes-head">
+    <span id="notesTitle">SLIDE 01 · PRESENTER SCRIPT</span>
+    <span id="notesTime" style="color:var(--emerald);">0:00 – 0:25</span>
+  </div>
+  <div class="notes-body" id="notesBody"></div>
+</aside>
+
+<!-- Overview Modal -->
+<div class="overview-modal" id="overviewModal">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+    <div style="display:flex; align-items:center; gap:16px;">
+      <img src="assets/ouk_logo_full.png" alt="OUK Logo" style="height:44px;" />
+      <div>
+        <div class="eyebrow gold" style="margin-bottom:4px;">15-Slide University Defense Navigator</div>
+        <h2 style="font-family:'Syne',sans-serif; font-size:26px;">AgriShield Capstone Defense</h2>
+      </div>
+    </div>
+    <button class="cta-btn" onclick="toggleOverview()">Close ✕</button>
+  </div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<!-- Fullscreen Image & Chart Lightbox -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <img id="lbImg" src="" alt="Expanded figure" />
+  <div class="lightbox-cap" id="lbCap"></div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let current = 0;
+
+  function renderSlideState() {
+    slides.forEach((s, i) => {
+      s.classList.remove('active', 'prev');
+      if (i === current) s.classList.add('active');
+      else if (i < current) s.classList.add('prev');
+    });
+
+    const total = slides.length;
+    document.getElementById('progressFill').style.width = (((current + 1) / total) * 100) + '%';
+    const numStr = String(current + 1).padStart(2, '0');
+    const totStr = String(total).padStart(2, '0');
+    document.getElementById('slideCounter').textContent = `${numStr} / ${totStr}`;
+
+    // Show/hide persistent OUK top header (hide on Slide 1 & Slide 15 where full hero crest sits)
+    const uniHeader = document.getElementById('uniHeader');
+    uniHeader.classList.toggle('hidden', current === 0 || current === total - 1);
+    const active = slides[current];
+    document.getElementById('headerSection').textContent = `${numStr} / ${totStr} · ${active.dataset.section || ''}`;
+
+    // Presenter Script Drawer
+    document.getElementById('notesTitle').textContent = `SLIDE ${numStr} · ${active.dataset.title}`;
+    document.getElementById('notesTime').textContent = active.dataset.time;
+    document.getElementById('notesBody').textContent = active.dataset.notes;
+
+    if (current === 2) animateCounters();
+    if (current === 11) setCounty(currentCounty);
+    updateOverviewActive();
+  }
+
+  function goToSlide(idx) {
+    current = Math.max(0, Math.min(slides.length - 1, idx));
+    renderSlideState();
+  }
+  function goNext() { if (current < slides.length - 1) goToSlide(current + 1); }
+  function goPrev() { if (current > 0) goToSlide(current - 1); }
+
+  // Keyboard & Swipe Navigation
+  document.addEventListener('keydown', (e) => {
+    if (document.getElementById('lightbox').classList.contains('open')) {
+      if (e.key === 'Escape' || e.key === ' ') closeLightbox();
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); goNext(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPrev(); }
+    else if (e.key.toLowerCase() === 'n') toggleNotes();
+    else if (e.key.toLowerCase() === 'g') toggleOverview();
+    else if (e.key.toLowerCase() === 't') toggleTimer();
+    else if (e.key.toLowerCase() === 'f') toggleFullscreen();
+    else if (e.key === 'Escape') {
+      document.getElementById('overviewModal').classList.remove('open');
+      document.getElementById('notesDrawer').classList.remove('open');
+      document.getElementById('notesBtn').classList.remove('active');
+    }
+  });
+
+  let touchX = 0;
+  document.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 55) dx < 0 ? goNext() : goPrev();
+  }, { passive: true });
+
+  // Fullscreen Image / Chart Lightbox
+  function openLightbox(src, caption, isDarkPhoto) {
+    const img = document.getElementById('lbImg');
+    img.src = src;
+    img.classList.toggle('dark-photo', !!isDarkPhoto);
+    document.getElementById('lbCap').textContent = caption + '  (Click anywhere or press Esc to close)';
+    document.getElementById('lightbox').classList.add('open');
+  }
+  function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('open');
+  }
+
+  // Animated Counters
+  function animateCounters() {
+    document.querySelectorAll('.slide.active [data-count]').forEach((el) => {
+      const target = parseFloat(el.dataset.count);
+      const suffix = el.dataset.suffix || '';
+      const dec = parseInt(el.dataset.dec || '0', 10);
+      const start = performance.now();
+      const dur = 1050;
+      function step(now) {
+        const t = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const val = target * eased;
+        el.textContent = (dec ? val.toFixed(dec) : Math.round(val)) + suffix;
+        if (t < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  // Reusable Tab Switcher (EDA & ML Result Slides)
+  function switchGroupTab(prefix, idx, btn) {
+    const bar = btn.parentElement;
+    bar.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    let i = 0;
+    while (document.getElementById(prefix + i)) {
+      document.getElementById(prefix + i).classList.toggle('active', i === idx);
+      i++;
+    }
+  }
+
+  // Interactive 3-County Simulator (Slide 12)
+  let currentCounty = 'turkana';
+  const countyData = {
+    nakuru: {
+      header: 'NAKURU COUNTY · 2026-12 (EL NIÑO SHORT RAINS)',
+      bg: 'assets/hero_kenya_farmland.jpg',
+      score: 0, band: 'LOWER STRESS', color: '#34d399',
+      rain: '92.0 mm', soil: '0.72', temp: '15.9 °C', ndvi: '0.642', fdi: '0.00', live: '42.0%',
+      gria: 'Above-normal rainfall (+24.7 mm anomaly), healthy root-zone moisture (0.72), and above-average lagged NDVI (+0.058) place Nakuru in Lower vegetation stress (0/100). Recommended low-regret step: routine field checks & KMD heavy-rain drainage advisories.',
+      shaps: [
+        { label: 'Lagged NDVI Anomaly', val: -3.42, pct: 88, pos: false },
+        { label: 'Forage Dryness Index', val: -1.85, pct: 58, pos: false },
+        { label: '3-Month Rainfall', val: -1.14, pct: 40, pos: false },
+        { label: 'Soil Moisture', val: -0.62, pct: 24, pos: false },
+      ],
+    },
+    turkana: {
+      header: 'TURKANA COUNTY · 2026-12 (NW PASTORAL DEFICIT)',
+      bg: 'assets/bg_turkana_rangeland_dusk.jpg',
+      score: 93, band: 'HIGH STRESS', color: '#fb7155',
+      rain: '22.0 mm', soil: '0.32', temp: '30.4 °C', ndvi: '0.245', fdi: '0.84', live: '73.8%',
+      gria: 'Severe negative vegetation anomaly (-0.090 NDVI), elevated Forage Dryness Index (0.84), low 3-month rainfall (68.5 mm), and high pastoral dependence (73.8% livestock) drive a High vegetation-stress score (93/100) — aligning with FEWS NET northwestern pasture deficits. Consult NDMA & county livestock officers.',
+      shaps: [
+        { label: 'Lagged NDVI Anomaly', val: +2.64, pct: 92, pos: true },
+        { label: 'Forage Dryness Index', val: +1.48, pct: 64, pos: true },
+        { label: '3-Month Rainfall', val: +0.92, pct: 45, pos: true },
+        { label: 'High Temperature', val: +0.51, pct: 28, pos: true },
+      ],
+    },
+    nyeri: {
+      header: 'NYERI COUNTY · 2026-12 (CENTRAL HIGHLANDS WET)',
+      bg: 'assets/bg_green_harvest_abundance.jpg',
+      score: 0, band: 'LOWER STRESS', color: '#34d399',
+      rain: '125.0 mm', soil: '0.65', temp: '16.5 °C', ndvi: '0.728', fdi: '0.00', live: '43.6%',
+      gria: 'Strong cumulative short rains (535 mm over 3 months), lush lagged greenness (NDVI 0.728), and strong irrigation adoption (12.7%) keep Nyeri firmly in Lower vegetation stress (0/100). Verify slope drainage & KMD highland advisories.',
+      shaps: [
+        { label: 'Lagged NDVI Anomaly', val: -3.18, pct: 85, pos: false },
+        { label: '3-Month Rainfall', val: -1.72, pct: 55, pos: false },
+        { label: 'Forage Dryness Index', val: -1.41, pct: 46, pos: false },
+        { label: 'Irrigation Ratio', val: -0.44, pct: 20, pos: false },
+      ],
+    },
+  };
+
+  function setCounty(key) {
+    currentCounty = key;
+    const d = countyData[key];
+    document.getElementById('btnNakuru').classList.toggle('active', key === 'nakuru');
+    document.getElementById('btnTurkana').classList.toggle('active', key === 'turkana');
+    document.getElementById('btnNyeri').classList.toggle('active', key === 'nyeri');
+
+    document.getElementById('simHeader').textContent = d.header;
+    const bgEl = document.getElementById('simBgPhoto');
+    if (bgEl && d.bg && !bgEl.src.endsWith(d.bg)) { bgEl.style.opacity = '0.35'; setTimeout(() => { bgEl.src = d.bg; bgEl.style.opacity = '1'; }, 160); }
+    document.getElementById('simScore').textContent = d.score;
+    const bandEl = document.getElementById('simBand');
+    bandEl.textContent = d.band;
+    bandEl.style.color = d.color;
+    document.getElementById('simGria').textContent = d.gria;
+
+    document.getElementById('vRain').textContent = d.rain;
+    document.getElementById('vSoil').textContent = d.soil;
+    document.getElementById('vTemp').textContent = d.temp;
+    document.getElementById('vNdvi').textContent = d.ndvi;
+    document.getElementById('vFdi').textContent = d.fdi;
+    document.getElementById('vLive').textContent = d.live;
+
+    const circ = 2 * Math.PI * 80;
+    const arc = document.getElementById('gaugeArc');
+    arc.style.stroke = d.color;
+    arc.style.strokeDashoffset = circ * (1 - Math.max(d.score, 2) / 100);
+
+    document.getElementById('shapContainer').innerHTML = d.shaps.map((s) => `
+      <div class="shap-row">
+        <span style="color:#ffffff;">${s.label}</span>
+        <div class="shap-bar-bg">
+          <div class="shap-bar-fill" style="width:${s.pct}%; background:${s.pos ? 'linear-gradient(90deg,#fbbf24,#fb7155)' : 'linear-gradient(90deg,#10b981,#34d399)'};"></div>
+        </div>
+        <span style="font-family:'JetBrains Mono',monospace; text-align:right; color:${s.pos ? '#fda4af' : '#6ee7b7'}; font-weight:700;">${s.val > 0 ? '+' : ''}${s.val.toFixed(2)}</span>
+      </div>
+    `).join('');
+  }
+
+  // 6:00 Countdown Timer
+  let timerSec = 360;
+  let timerInt = null;
+  function updateTimerUI() {
+    const m = Math.floor(Math.abs(timerSec) / 60);
+    const s = Math.abs(timerSec) % 60;
+    document.getElementById('timerDisplay').textContent =
+      `${timerSec < 0 ? '-' : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  function toggleTimer() {
+    const btn = document.getElementById('timerBtn');
+    if (timerInt) { clearInterval(timerInt); timerInt = null; btn.classList.remove('active'); }
+    else { btn.classList.add('active'); timerInt = setInterval(() => { timerSec--; updateTimerUI(); }, 1000); }
+  }
+
+  function toggleNotes() {
+    document.getElementById('notesDrawer').classList.toggle('open');
+    document.getElementById('notesBtn').classList.toggle('active');
+  }
+  function buildOverview() {
+    document.getElementById('overviewGrid').innerHTML = slides.map((s, i) => `
+      <div class="ov-card" data-ov="${i}" onclick="goToSlide(${i}); toggleOverview();">
+        <small>SLIDE ${String(i + 1).padStart(2, '0')} · ${s.dataset.time}</small>
+        <strong>${s.dataset.title}</strong>
+        <span>${s.dataset.notes.slice(0, 86)}…</span>
+      </div>
+    `).join('');
+  }
+  function updateOverviewActive() {
+    document.querySelectorAll('.ov-card').forEach((c, i) => c.classList.toggle('current', i === current));
+  }
+  function toggleOverview() { document.getElementById('overviewModal').classList.toggle('open'); }
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
+  }
+
+  // ==================== INTRO AMBIENT ORBITAL & LIGHT MOTES CANVAS ====================
+  (function initIntroCanvas() {
+    const canvas = document.getElementById('introCanvas');
+    const ctx = canvas.getContext('2d');
+    let w = 0, h = 0;
+    const motes = Array.from({ length: 54 }, () => ({
+      x: Math.random(), y: Math.random(),
+      r: 1.2 + Math.random() * 2.4,
+      vx: (Math.random() - 0.5) * 0.00025,
+      vy: -0.00014 - Math.random() * 0.00026,
+      kind: Math.random(),
+      phase: Math.random() * Math.PI * 2,
+    }));
+    function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize);
+    resize();
+    function draw(t) {
+      if (current === 0) {
+        ctx.clearRect(0, 0, w, h);
+        const cx = w * 0.72, cy = h * 0.46;
+        [165, 260, 365].forEach((rad, idx) => {
+          ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.strokeStyle = idx === 1 ? 'rgba(251,191,36,0.22)' : 'rgba(52,211,153,0.18)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash(idx === 2 ? [5, 11] : []);
+          ctx.stroke(); ctx.setLineDash([]);
+          const ang = t * (0.00038 + idx * 0.00018) * (idx % 2 === 0 ? 1 : -1);
+          const bx = cx + Math.cos(ang) * rad, by = cy + Math.sin(ang) * rad;
+          ctx.beginPath(); ctx.arc(bx, by, 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = idx === 1 ? '#fbbf24' : (idx === 2 ? '#22d3ee' : '#34d399');
+          ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14; ctx.fill(); ctx.shadowBlur = 0;
+        });
+        motes.forEach((m) => {
+          m.x = (m.x + m.vx + 1) % 1; m.y = (m.y + m.vy + 1) % 1;
+          const a = 0.32 + 0.45 * Math.sin(t * 0.002 + m.phase);
+          ctx.beginPath(); ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
+          ctx.fillStyle = m.kind > 0.66 ? `rgba(251,191,36,${a})` : (m.kind > 0.33 ? `rgba(52,211,153,${a})` : `rgba(34,211,238,${a})`);
+          ctx.fill();
+        });
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  })();
+
+  // ==================== FINALE 47-COUNTY KENYA CONSTELLATION ====================
+  (function initKenyaCanvas() {
+    const canvas = document.getElementById('kenyaCanvas');
+    const ctx = canvas.getContext('2d');
+    const counties47 = [
+      ["Baringo",0.24,0.354],["Bomet",0.164,0.544],["Bungoma",0.072,0.354],["Busia",0.0,0.388],
+      ["Embu",0.49,0.525],["Garissa",0.782,0.478],["Homa Bay",0.026,0.503],["Isiolo",0.586,0.363],
+      ["Kajiado",0.364,0.674],["Kakamega",0.089,0.373],["Elgeyo-Marakwet",0.205,0.354],["Kericho",0.152,0.494],
+      ["Kiambu",0.401,0.566],["Kilifi",0.838,0.843],["Kirinyaga",0.451,0.518],["Kisii",0.089,0.53],
+      ["Kisumu",0.098,0.463],["Kitui",0.555,0.628],["Kwale",0.75,1.0],["Laikipia",0.376,0.407],
+      ["Lamu",0.971,0.711],["Machakos",0.478,0.596],["Makueni",0.522,0.695],["Mandera",1.0,0.0],
+      ["Marsabit",0.477,0.048],["Meru",0.526,0.438],["Migori",0.027,0.557],["Mombasa",0.789,0.948],
+      ["Murang'a",0.405,0.541],["Nairobi",0.386,0.604],["Nakuru",0.273,0.499],["Nandi",0.126,0.426],
+      ["Narok",0.184,0.562],["Nyamira",0.112,0.52],["Nyandarua",0.328,0.495],["Nyeri",0.409,0.499],
+      ["Samburu",0.397,0.283],["Siaya",0.006,0.458],["Taita-Taveta",0.579,0.848],["Tana River",0.797,0.615],
+      ["Tharaka-Nithi",0.537,0.462],["Trans Nzoia",0.116,0.315],["Turkana",0.231,0.132],["Uasin Gishu",0.145,0.374],
+      ["Vihiga",0.079,0.428],["Wajir",0.815,0.201],["West Pokot",0.193,0.277]
+    ];
+    const featured = new Set(['Turkana', 'Nakuru', 'Nyeri', 'Nairobi', 'Mombasa', 'Mandera']);
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = Math.max(360, rect.width * 2);
+      canvas.height = Math.max(320, rect.height * 2);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+    function draw(t) {
+      if (current === slides.length - 1) {
+        if (canvas.width < 420) resize();
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const padX = w * 0.14, padY = h * 0.10;
+        const mapW = w - padX * 2, mapH = h - padY * 2.15;
+        const pts = counties47.map(([name, nx, ny], i) => ({ name, x: padX + nx * mapW, y: padY + ny * mapH, phase: i * 0.45 }));
+
+        const sweepY = padY + ((t * 0.055) % mapH);
+        const grad = ctx.createLinearGradient(0, sweepY - 56, 0, sweepY + 10);
+        grad.addColorStop(0, 'rgba(34,211,238,0)');
+        grad.addColorStop(1, 'rgba(52,211,153,0.24)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, sweepY - 56, w, 66);
+
+        for (let i = 0; i < pts.length; i++) {
+          for (let j = i + 1; j < pts.length; j++) {
+            const dist = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+            const lim = Math.min(mapW, mapH) * 0.25;
+            if (dist < lim) {
+              const alpha = (1 - dist / lim) * 0.34;
+              ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y);
+              ctx.strokeStyle = `rgba(52,211,153,${alpha})`; ctx.lineWidth = 1.6; ctx.stroke();
+            }
+          }
+        }
+        pts.forEach((p) => {
+          const pulse = 0.78 + 0.34 * Math.sin(t * 0.003 + p.phase);
+          const isFeat = featured.has(p.name);
+          const isTurkana = p.name === 'Turkana';
+          const col = isTurkana ? '#fb7155' : (isFeat ? '#fbbf24' : '#34d399');
+          if (isFeat) {
+            ctx.beginPath(); ctx.arc(p.x, p.y, 13 * pulse, 0, Math.PI * 2);
+            ctx.strokeStyle = isTurkana ? 'rgba(251,113,85,0.58)' : 'rgba(251,191,36,0.5)';
+            ctx.lineWidth = 2; ctx.stroke();
+          }
+          ctx.beginPath(); ctx.arc(p.x, p.y, isFeat ? 6.2 : 3.8 * pulse, 0, Math.PI * 2);
+          ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = isFeat ? 18 : 9; ctx.fill(); ctx.shadowBlur = 0;
+          if (isFeat) {
+            ctx.font = '700 19px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#ffffff';
+            if (p.name === 'Nakuru') { ctx.textAlign = 'right'; ctx.fillText(p.name, p.x - 14, p.y + 6); ctx.textAlign = 'left'; }
+            else { ctx.fillText(p.name, p.x + 13, p.y + 6); }
+          }
+        });
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  })();
+
+  let dlToastTimer = null;
+  function showDlToast(msg) {
+    const el = document.getElementById('dlToast');
+    el.textContent = '✓ ' + msg;
+    el.classList.add('show');
+    clearTimeout(dlToastTimer);
+    dlToastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  }
+
+  buildOverview();
+  setCounty('turkana');
+  renderSlideState();
+</script>
+</body>
+</html>
