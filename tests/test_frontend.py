@@ -867,3 +867,95 @@ def test_new_assessment_save_to_history_auto_key_and_history_page_flow(api, exam
         next(b for b in dashboard.button if b.label == "Open history").click().run(timeout=60)
         assert dashboard.session_state["history_key"] == auto_key
 
+
+def test_historical_explorer_all_controls_and_saved_gria_history(api):
+    """Every Historical explorer control and History -> Saved Gria conversations must work cleanly."""
+    from agents import gria_agent
+    from streamlit.testing.v1 import AppTest
+
+    class ResponseAdapter:
+        def __init__(self, response):
+            self.response = response
+            self.ok = response.is_success
+            self.status_code = response.status_code
+            self.content = response.content
+            self.headers = response.headers
+
+        def json(self):
+            return self.response.json()
+
+    def bridge(method, url, **kwargs):
+        kwargs.pop("timeout", None)
+        return ResponseAdapter(api.request(method, "/api/v1" + url.split("/api/v1", 1)[1], **kwargs))
+
+    with patch("shared.api_client.requests.request", side_effect=bridge), patch.object(
+        gria_agent, "agent_executor", None
+    ):
+        dashboard = AppTest.from_file(str(ROOT / "apps/frontend/streamlit_app.py"), default_timeout=60).run()
+        dashboard.radio[0].set_value("Historical explorer").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        # Change month, toggle county labels, filter region, compare counties, select Turkana.
+        next(s for s in dashboard.selectbox if s.key == "hist_explorer_month").set_value("2024-06").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        next(t for t in dashboard.toggle if t.key == "hist_label_all").set_value(False).run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        next(s for s in dashboard.selectbox if s.key == "hist_region_filter").set_value("Rift Valley").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        next(m for m in dashboard.multiselect if m.key == "hist_compare_counties").set_value(
+            ["Elgeyo Marakwet", "Murang'a", "Turkana"]
+        ).run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        next(s for s in dashboard.selectbox if s.key == "hist_trend_county").set_value("Turkana").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert any(m.label == "Turkana score" for m in dashboard.metric)
+
+        # Action 1: Ask Gria to analyze this county.
+        next(b for b in dashboard.button if b.label == "Ask Gria to analyze this county").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert dashboard.session_state["history_analysis"]["key"] == ("Turkana", "2024-06")
+
+        # Action 2: Prepare county PDF with Gria, verify %PDF bytes, then delete county report.
+        next(b for b in dashboard.button if b.label == "Prepare county PDF with Gria").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert dashboard.session_state["historical_pdf"].startswith(b"%PDF")
+        assert dashboard.session_state["historical_pdf_key"] == ("Turkana", "2024-06")
+
+        next(b for b in dashboard.button if b.label == "Delete county report").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert dashboard.session_state["historical_pdf_key"] is None
+
+        # Action 3: Save this county assessment to history (with Gria included) auto-creates key & persists notice.
+        next(c for c in dashboard.checkbox if c.key == "include_gria_hist_explorer").set_value(True).run(timeout=60)
+        next(b for b in dashboard.button if b.label == "Save this county assessment to history").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        auto_key = dashboard.session_state["history_key"]
+        assert auto_key and len(auto_key) == 43
+        assert dashboard.session_state["hist_explorer_saved_notice"]["key"] == ("Turkana", "2024-06")
+        assert dashboard.session_state["hist_explorer_saved_notice"]["has_analysis"] is True
+
+        # Save a Gria conversation under the same history key and verify History renders both tabs cleanly.
+        saved_chat = api.post(
+            "/api/v1/gria/conversations",
+            headers={"X-History-Key": auto_key},
+            json={
+                "county_name": "Turkana",
+                "month": "2024-06",
+                "messages": [
+                    {"role": "user", "content": "Why is Turkana stressed?"},
+                    {"role": "assistant", "content": "Low rainfall and negative NDVI z-score."},
+                ],
+            },
+        )
+        assert saved_chat.status_code == 201, saved_chat.text
+
+        dashboard.radio[0].set_value("History").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert any("Why is Turkana stressed?" in md.value for md in dashboard.markdown)
+        assert any("Low rainfall and negative NDVI z-score." in md.value for md in dashboard.markdown)
+
+
