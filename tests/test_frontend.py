@@ -804,3 +804,66 @@ def test_stale_shared_modules_are_reloaded_on_hot_update(api):
     import shared.map_data as reloaded_map_data
     assert hasattr(reloaded_map_data, "normalize_county_name")
     assert reloaded_map_data.normalize_county_name("Elgeyo-Marakwet") == "Elgeyo Marakwet"
+
+
+def test_new_assessment_save_to_history_auto_key_and_history_page_flow(api, example):
+    """Saving an assessment auto-creates a private key on first click and renders cleanly in History."""
+    from datetime import date
+
+    from agents import gria_agent
+    from streamlit.testing.v1 import AppTest
+
+    class ResponseAdapter:
+        def __init__(self, response):
+            self.response = response
+            self.ok = response.is_success
+            self.status_code = response.status_code
+            self.content = response.content
+            self.headers = response.headers
+
+        def json(self):
+            return self.response.json()
+
+    def bridge(method, url, **kwargs):
+        kwargs.pop("timeout", None)
+        return ResponseAdapter(api.request(method, "/api/v1" + url.split("/api/v1", 1)[1], **kwargs))
+
+    with patch("shared.api_client.requests.request", side_effect=bridge), patch.object(
+        gria_agent, "agent_executor", None
+    ):
+        dashboard = AppTest.from_file(str(ROOT / "apps/frontend/streamlit_app.py"), default_timeout=60).run()
+        dashboard.radio[0].set_value("New assessment").run(timeout=60)
+        dashboard.selectbox[0].set_value(example["county_name"])
+        year, month = map(int, example["period"].split("-"))
+        dashboard.date_input[0].set_value(date(year, month, 1))
+        for field in dashboard.number_input:
+            if field.key.startswith("feature_"):
+                field.set_value(example[field.key.removeprefix("feature_")])
+        dashboard.button[0].click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+
+        # 1-click Save assessment to history without visiting History first auto-creates a key & saves.
+        next(b for b in dashboard.button if b.label == "Save assessment to history").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        auto_key = dashboard.session_state["history_key"]
+        assert auto_key and len(auto_key) == 43
+
+        # PDF report with Gria analysis checkbox enabled completes cleanly.
+        next(c for c in dashboard.checkbox if c.key == "include_gria_report").set_value(True).run(timeout=60)
+        next(b for b in dashboard.button if b.label == "Prepare PDF report").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert dashboard.session_state["report_pdf"].startswith(b"%PDF")
+
+        # Switching to History immediately displays the saved assessment and generates its PDF.
+        dashboard.radio[0].set_value("History").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert any(m.label == "Saved score" for m in dashboard.metric)
+        next(b for b in dashboard.button if b.label == "Prepare saved PDF").click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        assert dashboard.session_state["history_pdf"].startswith(b"%PDF")
+
+        # Submitting an invalid key does not poison the valid session history_key.
+        dashboard.text_input[0].set_value("not-a-valid-key").run(timeout=60)
+        next(b for b in dashboard.button if b.label == "Open history").click().run(timeout=60)
+        assert dashboard.session_state["history_key"] == auto_key
+

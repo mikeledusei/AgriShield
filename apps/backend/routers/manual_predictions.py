@@ -171,8 +171,20 @@ async def predict_csv(file: UploadFile = File(...), user: dict = Depends(get_cur
     return score_observation(req)
 
 
+def _markdown_inline_to_rl(text: str) -> str:
+    """Convert inline markdown (**bold**, `code`) to XML-safe ReportLab markup."""
+    import re
+
+    escaped = escape(str(text))
+    escaped = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', escaped)
+    escaped = re.sub(r'`([^`]+)`', r'<font face="Courier">\1</font>', escaped)
+    return escaped
+
+
 def render_assessment_pdf(result: dict) -> io.BytesIO:
     """Render a branded report from a stored result; never run inference here."""
+    import re
+
     from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, String
     from reportlab.lib.enums import TA_LEFT
     from reportlab.lib.styles import ParagraphStyle
@@ -180,14 +192,45 @@ def render_assessment_pdf(result: dict) -> io.BytesIO:
     green = colors.HexColor('#173e2c')
     medium = colors.HexColor('#2b6842')
     pale = colors.HexColor('#edf4e9')
+    border = colors.HexColor('#dbe6d8')
+    terracotta = colors.HexColor('#a65236')
+    muted = colors.HexColor('#5d7061')
+    band_palette = {
+        'Lower': (colors.HexColor('#e7f3e4'), colors.HexColor('#1e5631')),
+        'Moderate': (colors.HexColor('#f7f2dc'), colors.HexColor('#7a5b14')),
+        'Elevated': (colors.HexColor('#faeadd'), colors.HexColor('#9a4e1c')),
+        'High': (colors.HexColor('#f9e2dc'), colors.HexColor('#8e2e1d')),
+    }
+
     styles = getSampleStyleSheet()
-    body = ParagraphStyle('AgriBody', parent=styles['BodyText'], fontSize=9, leading=14, textColor=colors.HexColor('#263d30'), spaceAfter=8)
-    small = ParagraphStyle('AgriSmall', parent=body, fontSize=8, leading=11)
-    title = ParagraphStyle('AgriTitle', parent=styles['Title'], fontSize=22, leading=26, alignment=TA_LEFT, textColor=green, spaceAfter=12)
-    heading = ParagraphStyle('AgriHeading', parent=styles['Heading2'], textColor=green, fontSize=13, spaceBefore=14, spaceAfter=7)
+    body = ParagraphStyle('AgriBody', parent=styles['BodyText'], fontSize=9, leading=13.5, textColor=colors.HexColor('#263d30'), spaceAfter=6)
+    small = ParagraphStyle('AgriSmall', parent=body, fontSize=8, leading=11, textColor=muted, spaceAfter=5)
+    bullet_style = ParagraphStyle('AgriBullet', parent=body, leftIndent=12, firstLineIndent=-8, spaceAfter=4)
+    subheading = ParagraphStyle('AgriSubheading', parent=styles['Heading3'], textColor=medium, fontSize=10, leading=13, spaceBefore=7, spaceAfter=3)
+    title = ParagraphStyle('AgriTitle', parent=styles['Title'], fontSize=20, leading=24, alignment=TA_LEFT, textColor=green, spaceAfter=8)
+    heading = ParagraphStyle('AgriHeading', parent=styles['Heading2'], textColor=green, fontSize=12.5, spaceBefore=12, spaceAfter=6)
+    kpi_label = ParagraphStyle('AgriKpiLabel', parent=small, fontSize=7.5, leading=9.5, textColor=muted, spaceAfter=2)
+    kpi_val = ParagraphStyle('AgriKpiVal', parent=body, fontSize=13, leading=16, textColor=green, fontName='Helvetica-Bold', spaceAfter=0)
 
     def paragraph(text, style=body):
         return Paragraph(escape(str(text)).replace('\n', '<br/>'), style)
+
+    def append_markdown_blocks(text: str) -> None:
+        """Format Gria markdown cleanly into headings, bullets, and bold paragraphs."""
+        for raw_line in str(text).splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith('#'):
+                clean = line.lstrip('#').strip()
+                if clean:
+                    story.append(Paragraph(_markdown_inline_to_rl(clean), subheading))
+            elif line.startswith(('- ', '* ', '• ')):
+                story.append(Paragraph('• ' + _markdown_inline_to_rl(line[2:].strip()), bullet_style))
+            elif re.match(r'^\d+\.\s+', line):
+                story.append(Paragraph(_markdown_inline_to_rl(line), bullet_style))
+            else:
+                story.append(Paragraph(_markdown_inline_to_rl(line), body))
 
     def header_footer(canvas, doc):
         w, h = A4
@@ -217,19 +260,82 @@ def render_assessment_pdf(result: dict) -> io.BytesIO:
         canvas.restoreState()
 
     buffer = io.BytesIO()
-    story = [paragraph('Vegetation assessment', title),
-             paragraph(f"{result['county_name']} County  |  Observation: {result['period']}  |  Score: {result['score']}/100 ({result['band']})", heading),
-             paragraph(result['meaning']),
-             paragraph(result.get('data_source', 'User-provided inputs. Source and freshness have not been independently verified.'), small)]
+    band = str(result.get('band') or 'Unknown')
+    band_bg, band_fg = band_palette.get(band, (pale, green))
+    prob = result.get('model_probability')
+    prob_str = f'{float(prob):.4f}' if isinstance(prob, (int, float)) else 'n/a'
+    range_status = 'Extrapolated' if result.get('extrapolated') else (
+        'Within range' if result.get('training_range_check') == 'checked' else 'Unchecked'
+    )
+
+    story = [
+        paragraph('Vegetation Stress Assessment Report', title),
+        paragraph(f"{result['county_name']} County  |  Observation: {result['period']}  |  Score: {result['score']}/100 ({band})", heading),
+    ]
+
+    # Executive KPI card strip
+    kpi_band_style = ParagraphStyle('AgriBandVal', parent=kpi_val, textColor=band_fg)
+    kpi_rows = [[
+        [Paragraph('VEGETATION-STRESS SCORE', kpi_label), Paragraph(f"{result['score']} / 100", kpi_val)],
+        [Paragraph('SCORE BAND', kpi_label), Paragraph(escape(band), kpi_band_style)],
+        [Paragraph('OBSERVATION PERIOD', kpi_label), Paragraph(escape(str(result['period'])), kpi_val)],
+        [Paragraph('RAW OUTPUT / RANGE', kpi_label), Paragraph(f"{prob_str} ({range_status})", ParagraphStyle('AgriKpiSmall', parent=kpi_val, fontSize=10.5))],
+    ]]
+    kpi_table = Table(kpi_rows, colWidths=[122, 105, 115, 181], hAlign='LEFT')
+    kpi_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f8fbf6')),
+        ('BACKGROUND', (1, 0), (1, 0), band_bg),
+        ('BOX', (0, 0), (-1, -1), 0.6, border),
+        ('INNERGRID', (0, 0), (-1, -1), 0.4, border),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ('LEFTPADDING', (0, 0), (-1, -1), 9),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 9),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+    ]))
+    story.append(kpi_table)
+    story.append(Spacer(1, 6))
+    story.append(paragraph(result['meaning']))
+    story.append(paragraph(result.get('data_source', 'User-provided inputs. Source and freshness have not been independently verified.'), small))
+
+    # Key environmental signals snapshot (weather, soil, vegetation)
+    feats = result.get('features') or {}
+    signal_specs = [
+        ('Mean temp', 'temp_mean_c', lambda v: f'{v:.1f} °C'),
+        ('Monthly rain', 'rainfall_mm', lambda v: f'{v:.1f} mm'),
+        ('Rain vs normal', 'rainfall_anomaly', lambda v: f'{v:+.1f} mm'),
+        ('3-month rain', 'rain_3m_sum', lambda v: f'{v:.1f} mm'),
+        ('Soil moisture', 'soil_moisture', lambda v: f'{v:.3f} m³/m³'),
+        ('Last month NDVI', 'ndvi_lag1', lambda v: f'{v:.3f}'),
+        ('NDVI vs normal', 'ndvi_anomaly', lambda v: f'{v:+.3f}'),
+        ('Forage dryness', 'forage_dryness_index', lambda v: f'{v:.3f}'),
+    ]
+    signal_cells = [
+        [Paragraph(label.upper(), kpi_label), Paragraph(fmt(float(feats[k])), ParagraphStyle('AgriSig', parent=body, fontName='Helvetica-Bold', fontSize=9.5, spaceAfter=0))]
+        for label, k, fmt in signal_specs if k in feats
+    ]
+    if len(signal_cells) == 8:
+        story.append(paragraph('Key environmental signals', heading))
+        sig_table = Table([signal_cells[:4], signal_cells[4:]], colWidths=[130.75] * 4, hAlign='LEFT')
+        sig_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), colors.white),
+            ('BOX', (0, 0), (-1, -1), 0.5, border),
+            ('INNERGRID', (0, 0), (-1, -1), 0.4, border),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 8),
+        ]))
+        story.append(sig_table)
+        story.append(Spacer(1, 4))
+
     analysis = result.get('report_analysis')
     if analysis:
         label = 'Gria AI analysis' if analysis['mode'] == 'ai' else 'Evidence summary (AI unavailable)'
         story.append(paragraph(label, heading))
-        story.append(paragraph('AI text may contain mistakes; verify it before acting.' if analysis['mode'] == 'ai' else 'This factual summary was generated without AI.', small))
-        # Split into paragraphs so long provider responses can paginate.
-        for part in analysis['text'].split('\n\n'):
-            if part.strip():
-                story.append(paragraph(part.strip().replace('**', '')))
+        story.append(paragraph('AI text may contain mistakes; verify it before acting.' if analysis['mode'] == 'ai' else 'This factual summary was generated locally without an external AI call.', small))
+        append_markdown_blocks(analysis['text'])
+
     context = result.get('report_context') or {}
     if context.get('national'):
         national = context['national']
@@ -257,9 +363,23 @@ def render_assessment_pdf(result: dict) -> io.BytesIO:
     story.append(paragraph('What influenced the model', heading))
     if explanation:
         story.append(paragraph('SHAP contributions describe model associations relative to its baseline; they are not causes or percentage-point changes.', small))
-        rows = [['Input', 'Value', 'Model contribution']] + [[item['label'], f"{item['value']:.4g}", f"{item['contribution']:+.3f}"] for item in explanation['values'][:8]]
-        table = Table(rows, colWidths=[300, 72, 105], repeatRows=1, hAlign='LEFT')
-        table.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), pale), ('TEXTCOLOR', (0, 0), (-1, 0), green), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTSIZE', (0, 0), (-1, -1), 8), ('BOTTOMPADDING', (0, 0), (-1, -1), 6), ('LINEBELOW', (0, 0), (-1, -1), .25, colors.HexColor('#dbe6d8'))]))
+        rows = [['Input', 'Value', 'Contribution', 'Direction']]
+        style_cmds = [
+            ('BACKGROUND', (0, 0), (-1, 0), pale),
+            ('TEXTCOLOR', (0, 0), (-1, 0), green),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('LINEBELOW', (0, 0), (-1, -1), .25, border),
+        ]
+        for idx, item in enumerate(explanation['values'][:10], start=1):
+            contrib = float(item['contribution'])
+            direction = 'Raises stress' if contrib >= 0 else 'Lowers stress'
+            rows.append([item['label'], f"{item['value']:.4g}", f"{contrib:+.3f}", direction])
+            style_cmds.append(('TEXTCOLOR', (2, idx), (3, idx), terracotta if contrib >= 0 else medium))
+        table = Table(rows, colWidths=[275, 68, 82, 98], repeatRows=1, hAlign='LEFT')
+        table.setStyle(TableStyle(style_cmds))
         story.append(table)
     else:
         story.append(paragraph('Model contributions were unavailable.'))
@@ -274,11 +394,30 @@ def render_assessment_pdf(result: dict) -> io.BytesIO:
         story.append(paragraph('Training-range checks are unavailable for this model.', small))
     else:
         story.append(paragraph('Inputs are within individual training ranges; this does not guarantee accuracy.', small))
+
+    measurements = result.get('measurements')
+    if isinstance(measurements, dict) and measurements:
+        story.append(paragraph('Submitted raw measurements', heading))
+        m_rows = [['Measurement', 'Value']] + [
+            [k.replace('_', ' ').capitalize(), f'{v:g}' if isinstance(v, (int, float)) else str(v)]
+            for k, v in measurements.items()
+        ]
+        m_table = Table(m_rows, colWidths=[360, 163], repeatRows=1, hAlign='LEFT')
+        m_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), pale),
+            ('TEXTCOLOR', (0, 0), (-1, 0), green),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LINEBELOW', (0, 0), (-1, -1), .25, border),
+        ]))
+        story.append(m_table)
+
     story.append(paragraph('Model inputs and provenance', heading))
     labels = {f['key']: f['label'] for f in FEATURES}
-    rows = [['Model input', 'Value']] + [[labels.get(k, k), f'{v:.6g}'] for k, v in result['features'].items()]
-    table = Table(rows, colWidths=[360, 117], repeatRows=1, hAlign='LEFT')
-    table.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), pale), ('TEXTCOLOR', (0, 0), (-1, 0), green), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTSIZE', (0, 0), (-1, -1), 8), ('BOTTOMPADDING', (0, 0), (-1, -1), 5), ('LINEBELOW', (0, 0), (-1, -1), .25, colors.HexColor('#dbe6d8'))]))
+    rows = [['Model input', 'Value']] + [[labels.get(k, k), f'{v:.6g}'] for k, v in feats.items()]
+    table = Table(rows, colWidths=[360, 163], repeatRows=1, hAlign='LEFT')
+    table.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), pale), ('TEXTCOLOR', (0, 0), (-1, 0), green), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTSIZE', (0, 0), (-1, -1), 8), ('BOTTOMPADDING', (0, 0), (-1, -1), 5), ('LINEBELOW', (0, 0), (-1, -1), .25, border)]))
     story.append(table)
     story.append(Spacer(1, 10))
     story.append(paragraph(f"Model: {result['model_used']} | SHA-256: {result.get('model_sha256') or 'not available'}", small))

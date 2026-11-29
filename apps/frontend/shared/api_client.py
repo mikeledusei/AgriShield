@@ -158,7 +158,15 @@ class AgriShieldClient:
         return self._request("POST", "/predictions/from-csv", files={"file": (name, content, "text/csv")})
 
     def report(self, inputs, result, include_gria=False):
-        snapshot = self._request("POST", "/reports/assessments", json={"inputs": inputs, "expected_model_sha256": result["model_sha256"], "expected_probability": result["model_probability"], "include_gria": include_gria})
+        payload = {
+            "inputs": inputs,
+            "expected_model_sha256": result["model_sha256"],
+            "expected_probability": result["model_probability"],
+            "include_gria": include_gria,
+        }
+        if result.get("measurements"):
+            payload["measurements"] = result["measurements"]
+        snapshot = self._request("POST", "/reports/assessments", json=payload)
         try:
             pdf = self._request("GET", f"/reports/assessments/{snapshot['id']}/pdf", binary=True, headers={"X-Report-Token": snapshot['access_token']})
         except APIError:
@@ -197,11 +205,19 @@ class AgriShieldClient:
     def new_history_key(self):
         return self._request('POST', '/history/key')
 
-    def save_history(self, key, inputs, result):
-        return self._request('POST', '/history/assessments', headers={'X-History-Key': key}, json={'inputs': inputs, 'expected_model_sha256': result['model_sha256'], 'expected_probability': result['model_probability']})
+    def save_history(self, key, inputs, result, *, include_gria=False):
+        payload = {
+            'inputs': inputs,
+            'expected_model_sha256': result['model_sha256'],
+            'expected_probability': result['model_probability'],
+            'include_gria': include_gria,
+        }
+        if result.get('measurements'):
+            payload['measurements'] = result['measurements']
+        return self._request('POST', '/history/assessments', headers={'X-History-Key': key}, json=payload)
 
-    def save_historical_history(self, key, county, month):
-        return self._request('POST', '/history/historical', headers={'X-History-Key': key}, json={'county_name': county, 'month': month})
+    def save_historical_history(self, key, county, month, *, include_gria=False):
+        return self._request('POST', '/history/historical', headers={'X-History-Key': key}, json={'county_name': county, 'month': month, 'include_gria': include_gria})
 
     def history(self, key):
         return self._request('GET', '/history/records', headers={'X-History-Key': key})

@@ -9,13 +9,14 @@ from datetime import UTC, datetime, timedelta
 from core.auth import get_current_user
 from core.database import get_db
 from database.models import HistoryRecord
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from routers.gria import enforce_ai_quota
 from routers.manual_predictions import render_assessment_pdf
 from schemas.manual_prediction import ManualPredictionRequest
 from services import logging_service
-from services.analysis_service import historical_evidence, manual_evidence
+from services.analysis_service import explain_evidence, historical_evidence, manual_evidence
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -52,19 +53,26 @@ class SaveAssessment(BaseModel):
     inputs: ManualPredictionRequest
     expected_model_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
     expected_probability: float = Field(ge=0, le=1, allow_inf_nan=False)
+    include_gria: bool = False
+    measurements: dict[str, float | int | bool] | None = None
 
 
 class SaveHistorical(BaseModel):
     county_name: str = Field(min_length=1, max_length=100)
     month: str = Field(pattern=r'^\d{4}-(0[1-9]|1[0-2])$')
+    include_gria: bool = False
 
 
-def save_evidence(evidence, key, db):
+def save_evidence(evidence, key, db, *, include_gria: bool = False, measurements: dict | None = None):
     digest = key_digest(key)
     result = dict(evidence['assessment'])
     result['data_source'] = evidence['source_note']
     if evidence['kind'] == 'historical':
         result['report_context'] = {'national': evidence['national'], 'trend': evidence['trend']}
+    if include_gria:
+        result['report_analysis'] = explain_evidence(evidence)
+    if measurements:
+        result['measurements'] = measurements
     now = now_utc()
     result['snapshot_created_at'] = now.isoformat() + 'Z'
     record = HistoryRecord(id=str(uuid.uuid4()), history_key_hash=digest,
@@ -81,23 +89,41 @@ def save_evidence(evidence, key, db):
         db.rollback()
         logging_service.exception('History record is not serialisable')
         raise HTTPException(status_code=500, detail='The saved assessment could not be serialised.') from None
-    return {'id': record.id, 'created_at': result['snapshot_created_at'], 'retention_days': HISTORY_DAYS}
+    return {'id': record.id, 'created_at': result['snapshot_created_at'], 'retention_days': HISTORY_DAYS,
+            'has_analysis': bool(result.get('report_analysis'))}
 
 
 @router.post('/assessments', status_code=201)
-def save_assessment(req: SaveAssessment, response: Response, x_history_key: str | None = Header(default=None),
+def save_assessment(req: SaveAssessment, request: Request, response: Response,
+                    x_history_key: str | None = Header(default=None),
                     db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     key_digest(x_history_key)
+    if req.include_gria:
+        enforce_ai_quota(request, user)
     response.headers['Cache-Control'] = 'no-store'
-    return save_evidence(manual_evidence(req.inputs, req.expected_model_sha256, req.expected_probability), x_history_key, db)
+    return save_evidence(
+        manual_evidence(req.inputs, req.expected_model_sha256, req.expected_probability),
+        x_history_key,
+        db,
+        include_gria=req.include_gria,
+        measurements=req.measurements,
+    )
 
 
 @router.post('/historical', status_code=201)
-def save_historical(req: SaveHistorical, response: Response, x_history_key: str | None = Header(default=None),
+def save_historical(req: SaveHistorical, request: Request, response: Response,
+                    x_history_key: str | None = Header(default=None),
                     db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     key_digest(x_history_key)
+    if req.include_gria:
+        enforce_ai_quota(request, user)
     response.headers['Cache-Control'] = 'no-store'
-    return save_evidence(historical_evidence(req.county_name, req.month), x_history_key, db)
+    return save_evidence(
+        historical_evidence(req.county_name, req.month),
+        x_history_key,
+        db,
+        include_gria=req.include_gria,
+    )
 
 
 def authorized(record_id, key, db):
@@ -131,6 +157,7 @@ def list_records(response: Response, x_history_key: str | None = Header(default=
                 'score': snapshot['score'],
                 'band': snapshot['band'],
                 'extrapolated': bool(snapshot.get('extrapolated')),
+                'has_analysis': bool(snapshot.get('report_analysis')),
                 'created_at': record.created_at.isoformat() + 'Z',
             })
         except (ValueError, KeyError):

@@ -179,6 +179,27 @@ def remember_assessment(result):
     st.session_state.previous_assessment = st.session_state.get('last_successful_assessment')
     st.session_state.last_successful_assessment = result
     st.session_state.assessment = result
+    st.session_state.report_key = None
+    st.session_state.manual_analysis = None
+    st.session_state.saved_history_notice = None
+
+
+def _ensure_history_key():
+    """Return the active private history key, creating one automatically on first save."""
+    existing = (st.session_state.get('history_key') or '').strip()
+    if existing:
+        return existing, False
+    created = api(client.new_history_key)
+    if not created or not created.get('key'):
+        return None, False
+    st.session_state.history_key = created['key']
+    st.session_state.history_key_created = True
+    return created['key'], True
+
+
+def _pdf_filename(prefix: str, county: str, period: str) -> str:
+    slug = ''.join(ch if ch.isalnum() else '-' for ch in (county or 'county').lower()).strip('-') or 'county'
+    return f"agrishield-{prefix}-{slug}-{period}.pdf"
 
 
 def show_result(result):
@@ -218,30 +239,87 @@ def show_result(result):
         show_analysis(stored_analysis['analysis'])
     with st.expander('See the exact model inputs'):
         st.dataframe(pd.DataFrame([{'Input': k, 'Value': v} for k, v in result['features'].items()]), hide_index=True, width='stretch')
+
+    st.markdown('#### Save to private history')
+    include_gria_history = st.checkbox(
+        'Include Gria analysis when saving to history',
+        value=False,
+        key='include_gria_history',
+        help='Saves a Gria explanation alongside the score and SHAP inputs so it also appears in History and History PDFs.',
+    )
     if st.button('Save assessment to history', key='save_assessment_history'):
-        history_key = st.session_state.get('history_key')
-        if not history_key:
-            st.info('Create or enter your private key in History first.')
-        else:
+        history_key, created_now = _ensure_history_key()
+        if history_key:
             schema = api(client.schema)
-            if schema and api(client.save_history, history_key, assessment_payload(result, schema), result):
-                st.success('Assessment saved to your private history for up to 90 days.')
+            if schema:
+                spinner_msg = 'Generating Gria analysis and saving to history…' if include_gria_history else 'Saving assessment to private history…'
+                with st.spinner(spinner_msg):
+                    saved_resp = api(
+                        client.save_history,
+                        history_key,
+                        assessment_payload(result, schema),
+                        result,
+                        include_gria=include_gria_history,
+                    )
+                if saved_resp:
+                    st.session_state.saved_history_notice = {
+                        'key': (result['county_name'], result['period'], result['model_probability']),
+                        'id': saved_resp['id'],
+                        'created_now': created_now,
+                        'history_key': history_key,
+                        'has_analysis': bool(saved_resp.get('has_analysis')),
+                    }
+    notice = st.session_state.get('saved_history_notice')
+    if notice and notice['key'] == (result['county_name'], result['period'], result['model_probability']):
+        extra = ' (including Gria analysis)' if notice.get('has_analysis') else ''
+        st.success(f"Assessment saved to your private history{extra} for up to 90 days. Open **History** in the sidebar to view or download it anytime.")
+        if notice.get('created_now'):
+            st.caption('A new private history key was created automatically — copy or download it so you can reopen your history later:')
+            st.code(notice['history_key'])
+            st.download_button(
+                'Download my private history key',
+                notice['history_key'],
+                file_name='agrishield-private-history-key.txt',
+                mime='text/plain',
+                key='download_inline_history_key',
+            )
+    with st.expander('Use an existing private history key'):
+        with st.form('inline_history_key_form'):
+            inline_key = st.text_input('Existing private history key', type='password', key='inline_history_key_input')
+            use_inline = st.form_submit_button('Unlock existing history key')
+        if use_inline:
+            cleaned_inline = (inline_key or '').strip()
+            if not cleaned_inline:
+                st.error('Enter your private history key.')
+            elif api(client.history, cleaned_inline) is not None:
+                st.session_state.history_key = cleaned_inline
+                st.session_state.history_key_created = False
+                st.success('Private history key unlocked — new saves will go into this history.')
+
+    st.markdown('#### Download PDF report')
     st.caption('Reports expire after 7 days and require a private access token. Expired records are cleaned up when a new report is saved. Do not include sensitive personal information.')
     include_gria = st.checkbox('Include a Gria analysis in the PDF (may send inputs to the AI provider)', key='include_gria_report')
     if include_gria:
-        st.caption('A fresh analysis is generated when the report is saved; it may differ from the explanation above.')
+        st.caption('Includes a concise Gria explanation alongside the score card, weather/vegetation signals, SHAP breakdown, and provenance.')
     if st.button('Prepare PDF report', key='prepare_report'):
         schema = api(client.schema)
         if schema:
             payload = assessment_payload(result, schema)
-            with st.spinner('Preparing the report…'):
+            spinner_label = 'Generating Gria analysis and building PDF report…' if include_gria else 'Building PDF report…'
+            with st.spinner(spinner_label):
                 report = api(client.report, payload, result, include_gria)
             if report:
                 st.session_state.report_pdf, st.session_state.report_snapshot = report
                 st.session_state.setdefault('saved_reports', []).append({**st.session_state.report_snapshot, 'county': result['county_name'], 'period': result['period']})
                 st.session_state.report_key = (result['county_name'], result['period'], result['model_sha256'], result['model_probability'])
     if st.session_state.get('report_key') == (result['county_name'], result['period'], result['model_sha256'], result['model_probability']):
-        st.download_button('Download your report', st.session_state.report_pdf, file_name='agrishield-assessment.pdf', mime='application/pdf')
+        st.success('PDF report is ready to download.')
+        st.download_button(
+            'Download your report',
+            st.session_state.report_pdf,
+            file_name=_pdf_filename('assessment', result['county_name'], result['period']),
+            mime='application/pdf',
+        )
         if st.button('Delete saved report'):
             if api(client.delete_report, st.session_state.report_snapshot):
                 st.session_state.report_key = None
@@ -299,6 +377,8 @@ with st.sidebar:
                     if st.session_state.get('historical_snapshot', {}).get('id') == saved['id']:
                         st.session_state.historical_pdf_key = None
                     st.rerun()
+    if st.session_state.get('history_key'):
+        st.caption('🔑 Private history unlocked')
     st.caption('Research prototype · Kenya')
 
 if page == 'Overview':
@@ -593,11 +673,18 @@ elif page == 'Historical explorer':
                                     if analyzed:
                                         st.session_state.history_analysis = {'key': (trend_county, month), 'analysis': analyzed['analysis']}
                                 if st.button('Save this county assessment to history'):
-                                    history_key = st.session_state.get('history_key')
-                                    if not history_key:
-                                        st.info('Create or enter your private key in History first.')
-                                    elif api(client.save_historical_history, history_key, trend_county, month):
-                                        st.success('Historical county assessment saved for up to 90 days.')
+                                    history_key, created_now = _ensure_history_key()
+                                    if history_key and api(client.save_historical_history, history_key, trend_county, month):
+                                        st.success('Historical county assessment saved for up to 90 days. View it in **History**.')
+                                        if created_now:
+                                            st.code(history_key)
+                                            st.download_button(
+                                                'Download my private history key',
+                                                history_key,
+                                                file_name='agrishield-private-history-key.txt',
+                                                mime='text/plain',
+                                                key='download_hist_explorer_key',
+                                            )
                                 if y.button('Prepare county PDF with Gria'):
                                     with st.spinner('Preparing the county report…'):
                                         report = api(client.historical_report, trend_county, month)
@@ -615,59 +702,141 @@ elif page == 'Historical explorer':
                             st.dataframe(series.rename(columns={'period': 'Month', 'score': 'Score / 100', 'rainfall_mm': 'Rainfall (mm)', 'ndvi_lag1': 'Previous month NDVI', 'soil_moisture': 'Soil moisture (m³/m³)'}), hide_index=True, width='stretch')
 
 elif page == 'History':
-    page_heading('SAVED ASSESSMENTS', 'Your private history', 'Return to assessments you chose to save and download their original results.')
-    st.info('History is opt-in and kept for up to 90 days. Anyone with your private key can access and delete your history. Save the key securely: it cannot be recovered if lost. Existing reports made before you save an assessment here are not automatically imported.')
+    page_heading('SAVED ASSESSMENTS', 'Your private history', 'Return to assessments and Gria conversations you chose to save, and download their original results.')
+    st.info('History is opt-in and kept for up to 90 days. Anyone with your private key can access and delete your history. Save the key securely: it cannot be recovered if lost.')
     if st.button('Create a new private history key'):
         created = api(client.new_history_key)
         if created:
             st.session_state.history_key = created['key']
             st.session_state.history_key_created = True
-    if st.session_state.get('history_key_created') and st.session_state.get('history_key'):
-        st.code(st.session_state.history_key)
-        st.download_button('Download my private history key', st.session_state.history_key, file_name='agrishield-private-history-key.txt', mime='text/plain')
-        st.caption('Store this key somewhere safe. Treat it like a password.')
+            st.session_state.history_pdf_id = None
+    if st.session_state.get('history_key'):
+        with st.expander(
+            'Your active private history key (save this safely)',
+            expanded=bool(st.session_state.get('history_key_created')),
+        ):
+            st.code(st.session_state.history_key)
+            st.download_button(
+                'Download my private history key',
+                st.session_state.history_key,
+                file_name='agrishield-private-history-key.txt',
+                mime='text/plain',
+                key='download_history_page_key',
+            )
+            st.caption('Store this key somewhere safe. Treat it like a password.')
     with st.form('history_key_form'):
         entered_key = st.text_input('Enter an existing private history key', type='password')
         open_history = st.form_submit_button('Open history')
     if open_history:
-        if not entered_key:
+        cleaned_key = (entered_key or '').strip()
+        if not cleaned_key:
             st.error('Enter your private history key.')
         else:
-            st.session_state.history_key = entered_key.strip()
-            st.session_state.history_key_created = False
+            verified = api(client.history, cleaned_key)
+            if verified is not None:
+                st.session_state.history_key = cleaned_key
+                st.session_state.history_key_created = False
+                st.session_state.history_pdf_id = None
+                st.success('Private history unlocked.')
     if st.session_state.get('history_key'):
         if st.button('Lock history on this device'):
             st.session_state.history_key = None
             st.session_state.history_key_created = False
+            st.session_state.history_pdf_id = None
             st.rerun()
         history = api(client.history, st.session_state.history_key)
-        if history:
+        if history is not None:
             records = history['records']
-            if not records:
-                st.info('No saved assessments. Use “Save assessment to history” on an assessment or in the historical explorer.')
-            else:
-                st.caption('Showing up to the latest 500 saved assessments; expired records cannot be accessed.')
-                choices = {r['id']: f"{r['county']} · {r['period']} · {r['score']}/100 · saved {r['created_at']}" for r in records}
-                selected_record = st.selectbox('Select a saved assessment', list(choices), format_func=lambda ident: choices[ident])
-                saved = api(client.history_record, st.session_state.history_key, selected_record)
-                if saved:
-                    st.metric('Saved score', f"{saved['score']}/100", help='The original saved result, not a new calculation.')
-                    st.caption(f"{saved['county_name']} · {saved['period']} · {saved.get('data_source', '')}")
-                    show_shap(saved.get('explanation'), 'saved_history_shap')
-                    with st.expander('Saved model inputs and details'):
-                        st.dataframe(pd.DataFrame([{'Input': k, 'Value': v} for k, v in saved['features'].items()]), hide_index=True, width='stretch')
-                        st.caption(f"Model {saved['model_used']} · SHA-256 {saved.get('model_sha256', 'unavailable')}")
-                    if st.button('Prepare saved PDF'):
-                        pdf = api(client.history_pdf, st.session_state.history_key, selected_record)
-                        if pdf:
-                            st.session_state.history_pdf = pdf
-                            st.session_state.history_pdf_id = selected_record
-                    if st.session_state.get('history_pdf_id') == selected_record:
-                        st.download_button('Download saved PDF', st.session_state.history_pdf, file_name='agrishield-history.pdf', mime='application/pdf')
-                    if st.button('Delete this saved assessment'):
-                        if api(client.delete_history, st.session_state.history_key, selected_record):
-                            st.session_state.history_pdf_id = None
-                            st.rerun()
+            chats_resp = api(client.list_gria_chats, st.session_state.history_key)
+            chats = (chats_resp or {}).get('conversations', [])
+            assess_tab, chats_tab = st.tabs([
+                f"Saved assessments ({len(records)})",
+                f"Saved Gria conversations ({len(chats)})",
+            ])
+            with assess_tab:
+                if not records:
+                    st.info('No saved assessments yet. Click **Save assessment to history** on any New assessment or Historical explorer result.')
+                else:
+                    st.caption('Showing up to the latest 500 saved assessments; expired records cannot be accessed.')
+                    summary_rows = [
+                        {
+                            'County': r['county'],
+                            'Period': r['period'],
+                            'Score / 100': r['score'],
+                            'Score band': r['band'],
+                            'Gria': 'Yes' if r.get('has_analysis') else 'No',
+                            'Saved (UTC)': r['created_at'].replace('T', ' ')[:19],
+                        }
+                        for r in records
+                    ]
+                    st.dataframe(pd.DataFrame(summary_rows), hide_index=True, width='stretch')
+                    choices = {
+                        r['id']: f"{r['county']} · {r['period']} · {r['score']}/100 ({r['band']}) · saved {r['created_at'][:10]}"
+                        for r in records
+                    }
+                    selected_record = st.selectbox(
+                        'Select a saved assessment',
+                        list(choices),
+                        format_func=lambda ident: choices[ident],
+                    )
+                    saved = api(client.history_record, st.session_state.history_key, selected_record)
+                    if saved:
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric('Saved score', f"{saved['score']}/100", help='The original saved result, not a new calculation.')
+                        c2.metric('Score band', saved['band'])
+                        c3.metric('Observation period', saved['period'])
+                        st.caption(f"{saved['county_name']} County · {saved['period']} · {saved.get('data_source', '')}")
+                        if saved.get('report_analysis'):
+                            show_analysis(saved['report_analysis'])
+                        show_shap(saved.get('explanation'), f'saved_history_shap_{selected_record}')
+                        if saved.get('measurements'):
+                            with st.expander('Saved raw measurements'):
+                                st.dataframe(
+                                    pd.DataFrame([{'Measurement': k, 'Value': v} for k, v in saved['measurements'].items()]),
+                                    hide_index=True,
+                                    width='stretch',
+                                )
+                        with st.expander('Saved model inputs and details'):
+                            st.dataframe(pd.DataFrame([{'Input': k, 'Value': v} for k, v in saved['features'].items()]), hide_index=True, width='stretch')
+                            st.caption(f"Model {saved['model_used']} · SHA-256 {saved.get('model_sha256', 'unavailable')}")
+                        act_a, act_b = st.columns(2)
+                        if act_a.button('Prepare saved PDF', key=f'prepare_hist_pdf_{selected_record}'):
+                            with st.spinner('Building PDF from saved snapshot…'):
+                                pdf = api(client.history_pdf, st.session_state.history_key, selected_record)
+                            if pdf:
+                                st.session_state.history_pdf = pdf
+                                st.session_state.history_pdf_id = selected_record
+                        if act_b.button('Delete this saved assessment', key=f'delete_hist_{selected_record}'):
+                            if api(client.delete_history, st.session_state.history_key, selected_record):
+                                st.session_state.history_pdf_id = None
+                                st.rerun()
+                        if st.session_state.get('history_pdf_id') == selected_record:
+                            st.download_button(
+                                'Download saved PDF',
+                                st.session_state.history_pdf,
+                                file_name=_pdf_filename('history', saved['county_name'], saved['period']),
+                                mime='application/pdf',
+                                key=f'download_hist_pdf_{selected_record}',
+                            )
+            with chats_tab:
+                if not chats:
+                    st.info('No saved Gria conversations yet. Use **Save to private history** in Ask Gria to archive a conversation.')
+                else:
+                    chat_choices = {
+                        c['id']: f"{c['county']} · {c['period']} · {c['turns']} messages · saved {c['created_at'][:10]}"
+                        for c in chats
+                    }
+                    selected_chat = st.selectbox(
+                        'Select a saved conversation',
+                        list(chat_choices),
+                        format_func=lambda ident: chat_choices[ident],
+                    )
+                    loaded_chat = api(client.get_gria_chat, st.session_state.history_key, selected_chat)
+                    if loaded_chat:
+                        st.caption(f"{loaded_chat['county_name']} County · {loaded_chat['period']} · saved {loaded_chat.get('created_at', '')}")
+                        for msg in loaded_chat.get('messages', []):
+                            speaker = 'You' if msg.get('role') == 'user' else 'Gria'
+                            st.markdown(f"**{speaker}:** {msg.get('content', '')}")
 
 else:
     _GRIA_MARK_SVG = (
@@ -1078,15 +1247,17 @@ else:
                         st.session_state.gria_messages = []
                         st.rerun()
                     if st.button('Save to private history', key='gria_save_btn', width='stretch', help='Kept for 90 days under your private History key.'):
-                        hk = st.session_state.get('history_key')
-                        if not hk:
-                            st.warning('Open or create a private key in History first.')
-                        elif not st.session_state.gria_messages:
+                        if not st.session_state.gria_messages:
                             st.info('Send a message first to save a conversation.')
                         else:
-                            res = api(client.save_gria_chat, hk, county, month, st.session_state.gria_messages)
-                            if res:
-                                st.success(f"Saved ({res['id'][:8]}…) for 90 days.")
+                            hk, created_now = _ensure_history_key()
+                            if hk:
+                                res = api(client.save_gria_chat, hk, county, month, st.session_state.gria_messages)
+                                if res:
+                                    msg_ok = f"Saved ({res['id'][:8]}…) for 90 days."
+                                    if created_now:
+                                        msg_ok += " A new private key was created — see History to copy/download it."
+                                    st.success(msg_ok)
                     if st.button('Load last saved chat', key='gria_load_btn', width='stretch'):
                         hk = st.session_state.get('history_key')
                         if not hk:
