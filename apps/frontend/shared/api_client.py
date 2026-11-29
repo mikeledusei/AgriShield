@@ -112,6 +112,10 @@ class AgriShieldClient:
         headers.update(kwargs.pop("headers", {}))
         try:
             response = requests.request(method, f"{self.base_url}{path}", headers=headers, timeout=self.timeout, **kwargs)
+        except requests.Timeout as exc:
+            raise APIError(
+                "The AgriShield backend timed out waiting for a response. Please try again; no substitute result was generated."
+            ) from exc
         except requests.RequestException as exc:
             raise APIError("The AgriShield backend could not be reached. Check the connection and try again; no substitute result was generated.") from exc
         if not response.ok:

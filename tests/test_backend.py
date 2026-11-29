@@ -881,3 +881,70 @@ def test_assessment_pdf_includes_signals_formatted_gria_and_measurements(api, ex
     assert hist_pdf.status_code == 200 and hist_pdf.content.startswith(b"%PDF")
 
 
+def test_gria_report_wall_clock_deadline_aborts_stalled_openrouter_and_rotates(monkeypatch):
+    """A slow OpenRouter stream trickling keep-alives must abort at the wall-clock deadline and rotate."""
+    import threading
+    import time
+
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    closed_clients: list[str] = []
+    release_hung = threading.Event()
+    catalog_calls = 0
+
+    class TrackingClient:
+        def __init__(self, tag):
+            self.tag = tag
+
+        def close(self):
+            closed_clients.append(self.tag)
+            release_hung.set()
+
+    client_idx = 0
+
+    def fake_new_client(timeout_seconds):
+        nonlocal client_idx
+        client_idx += 1
+        return TrackingClient(f"client-{client_idx}")
+
+    def fake_catalog(**kw):
+        nonlocal catalog_calls
+        catalog_calls += 1
+        return []
+
+    class StallingThenFastLLM:
+        def __init__(self, model_name):
+            self.model_name = model_name
+
+        def invoke(self, messages):
+            if self.model_name == "openrouter/free":
+                # Simulates OpenRouter sending keep-alive bytes for minutes without triggering httpx ReadTimeout.
+                release_hung.wait(timeout=5.0)
+                raise RuntimeError("socket closed after wall-clock abort")
+            return AIMessage(content="Nakuru (2026-12) shows low vegetation stress under abundant rainfall.")
+
+    monkeypatch.setattr(gria_agent, "active_model", "openrouter/free")
+    monkeypatch.setattr(gria_agent, "llm", object())
+    monkeypatch.setattr(gria_agent, "agent_executor", object())
+    monkeypatch.setattr(gria_agent, "_last_working_report_model", None)
+    monkeypatch.setattr(gria_agent, "_new_http_client", fake_new_client)
+    monkeypatch.setattr(gria_agent, "_fetch_available_models", fake_catalog)
+    monkeypatch.setattr(gria_agent, "_make_llm", lambda name, **kw: StallingThenFastLLM(name))
+
+    t0 = time.monotonic()
+    text = gria_agent.invoke_report_explanation(
+        "Evidence JSON: {}",
+        max_seconds=3.0,
+        per_call_first=0.2,
+        per_call_fallback=1.0,
+    )
+    elapsed = time.monotonic() - t0
+
+    assert text == "Nakuru (2026-12) shows low vegetation stress under abundant rainfall."
+    assert elapsed < 1.5, f"Wall-clock deadline did not fire promptly (took {elapsed:.2f}s)"
+    assert "client-1" in closed_clients
+    assert catalog_calls == 0, "Curated fast fallback succeeded; /models should not be fetched eagerly"
+
+
+
