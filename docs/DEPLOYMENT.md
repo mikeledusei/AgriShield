@@ -9,7 +9,7 @@ AgriShield ships a FastAPI backend (Neon PostgreSQL + XGBoost champion) and a St
 | Python 3.12.9 | pinned `scikit-learn==1.9.0` needs it | — |
 | Neon PostgreSQL pooled URL | ephemeral SQLite would lose reports | `DATABASE_URL` |
 | Outbound HTTPS to `api.open-meteo.com` | live weather | network policy |
-| NVIDIA NIM key (optional) | Gria AI; else labelled summary | `NVIDIA_API_KEY` |
+| OpenRouter API key (optional) | Gria AI (free tool-calling models via `https://openrouter.ai/api/v1/chat/completions`); else labelled summary | `OPENROUTER_API_KEY` |
 
 ## 2. Configuration is validated at startup
 

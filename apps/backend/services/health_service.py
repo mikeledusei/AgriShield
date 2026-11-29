@@ -110,7 +110,7 @@ def check_configuration(services: dict[str, str], problems: list[str]) -> None:
 def _add_gria_status(services: dict[str, str]) -> None:
     from agents.gria_agent import active_model, agent_executor
 
-    # Always report Gria as ready — local summary works without an NVIDIA key
+    # Always report Gria as ready — local summary works without an OpenRouter key
     if agent_executor is not None:
         services["gria_ai"] = f"configured ({active_model})"
     else:

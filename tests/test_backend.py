@@ -604,3 +604,78 @@ def test_score_vector_supports_lightgbm_booster_shap(monkeypatch):
     assert result["explanation"] is not None
     assert result["explanation"]["baseline_log_odds"] == pytest.approx(-0.2)
     assert len(result["explanation"]["values"]) == n_features
+
+
+def test_gria_openrouter_endpoint_and_tool_agent_setup(monkeypatch):
+    """OpenRouter client normalizes full chat-completions URLs, binds tools, and uses free models."""
+    from agents import gria_agent
+    from core.config import settings
+    from langchain_openai import ChatOpenAI
+
+    assert gria_agent._normalize_openrouter_base_url("https://openrouter.ai/api/v1/chat/completions") == (
+        "https://openrouter.ai/api/v1"
+    )
+    assert gria_agent._normalize_openrouter_base_url("https://openrouter.ai/api/v1/") == "https://openrouter.ai/api/v1"
+    assert gria_agent._normalize_openrouter_base_url("") == "https://openrouter.ai/api/v1"
+
+    assert settings.OPENROUTER_MODEL.endswith(":free") or settings.OPENROUTER_MODEL == "openrouter/free"
+    assert all(m == "openrouter/free" or m.endswith(":free") for m in gria_agent.FALLBACK_MODELS)
+    assert "openrouter/free" in gria_agent.FALLBACK_MODELS
+
+    assert not gria_agent._has_usable_api_key("")
+    assert not gria_agent._has_usable_api_key("your-openrouter-api-key")
+    assert not gria_agent._has_usable_api_key("sk-or-v1-your-key")
+    assert gria_agent._has_usable_api_key("sk-or-v1-live-test-token")
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or-v1-live-test-token")
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1/chat/completions")
+    llm = gria_agent._make_llm("google/gemma-4-26b-a4b-it:free")
+    assert isinstance(llm, ChatOpenAI)
+    assert llm.model_name == "google/gemma-4-26b-a4b-it:free"
+    assert llm.openai_api_base == "https://openrouter.ai/api/v1"
+    assert llm.max_retries == 0
+    assert llm.default_headers.get("X-Title") == settings.OPENROUTER_APP_NAME
+    # ReAct agent creation binds gria_agent.tools without network calls.
+    executor = gria_agent._create_agent(llm)
+    assert executor is not None
+
+
+def test_gria_openrouter_live_catalog_filters_to_free_tool_models(monkeypatch):
+    """Live OpenRouter discovery requests tools-capable models and keeps only free chat models."""
+    from agents import gria_agent
+    from core.config import settings
+
+    seen = {}
+
+    class FakeResponse:
+        status_code = 200
+        text = "ok"
+
+        def json(self):
+            return {
+                "data": [
+                    {"id": "openai/gpt-5", "supported_parameters": ["tools"]},
+                    {"id": "google/gemma-4-26b-a4b-it:free", "supported_parameters": ["tools", "tool_choice"]},
+                    {"id": "example/no-tools-chat:free", "supported_parameters": ["temperature"]},
+                    {"id": "example/safety-guard:free", "supported_parameters": ["tools"]},
+                    {"id": "openrouter/free", "supported_parameters": ["tools"]},
+                ]
+            }
+
+    def fake_get(url, *, params=None, headers=None, timeout=None, follow_redirects=None):
+        seen["url"] = url
+        seen["params"] = params
+        seen["headers"] = headers
+        return FakeResponse()
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or-v1-live-test-token")
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1/chat/completions")
+    monkeypatch.setattr(gria_agent, "_catalog_cache", None)
+    monkeypatch.setattr(gria_agent.httpx, "get", fake_get)
+
+    models = gria_agent._fetch_available_models()
+    assert seen["url"] == "https://openrouter.ai/api/v1/models"
+    assert seen["params"] == {"supported_parameters": "tools"}
+    assert seen["headers"]["Authorization"] == "Bearer sk-or-v1-live-test-token"
+    assert models == ["google/gemma-4-26b-a4b-it:free", "openrouter/free"]
+

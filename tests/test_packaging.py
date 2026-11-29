@@ -128,9 +128,11 @@ def test_backend_dockerfile_runtime_deps_include_champion_requirements():
         'fastapi', 'pydantic', 'httpx', 'scikit-learn', 'joblib',
         'xgboost', 'lightgbm', 'shap', 'pandas', 'numpy',
         'sqlalchemy', 'psycopg2-binary', 'alembic',
+        'langchain-core', 'langchain-openai', 'langgraph',
         'pdfplumber', 'python-docx', 'reportlab',
     }
     missing = required_runtime - runtime_pkgs
     assert not missing, f'Runtime Docker image missing dependencies: {sorted(missing)}'
+    assert 'langchain-nvidia-ai-endpoints' not in runtime_pkgs
     assert 'pytest' not in runtime_pkgs and 'ruff' not in runtime_pkgs
 
