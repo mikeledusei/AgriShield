@@ -714,17 +714,25 @@ def test_gria_openrouter_live_catalog_filters_to_free_tool_models(monkeypatch):
 
 
 def test_gria_report_explanation_uses_direct_llm_not_react_tools(monkeypatch):
-    """Report explanations bypass ReAct tool loops to avoid multi-turn latency."""
+    """Report explanations bypass ReAct tool loops, parse block content, and retry empty output."""
     from agents import gria_agent
     from langchain_core.messages import AIMessage
 
-    called = {"direct": 0, "react": 0, "max_tokens": None}
+    called = {"direct": 0, "react": 0, "max_tokens": None, "reasoning_effort": None}
 
     class FakeDirectLLM:
         def invoke(self, messages):
             called["direct"] += 1
             assert messages[0].content == gria_agent.REPORT_SYSTEM_PROMPT
-            return AIMessage(content="### Summary\n- **Score** is a vegetation-stress proxy.")
+            # First call simulates reasoning-token exhaustion returning empty content; fallback succeeds with block list.
+            if called["direct"] == 1:
+                return AIMessage(content="")
+            return AIMessage(
+                content=[
+                    {"type": "reasoning", "text": "internal thought"},
+                    {"type": "text", "text": "### Summary\n- **Score** is a vegetation-stress proxy."},
+                ]
+            )
 
     class TrapReactAgent:
         def invoke(self, data):
@@ -733,17 +741,21 @@ def test_gria_report_explanation_uses_direct_llm_not_react_tools(monkeypatch):
 
     def fake_make_llm(model_name, **kwargs):
         called["max_tokens"] = kwargs.get("max_tokens")
+        called["reasoning_effort"] = kwargs.get("reasoning_effort")
         return FakeDirectLLM()
 
     monkeypatch.setattr(gria_agent, "llm", object())
     monkeypatch.setattr(gria_agent, "agent_executor", TrapReactAgent())
     monkeypatch.setattr(gria_agent, "_make_llm", fake_make_llm)
+    monkeypatch.setattr(gria_agent, "_fetch_available_models", lambda: [])
 
     text = gria_agent.invoke_report_explanation("Evidence JSON: {}")
-    assert called["direct"] == 1
+    assert called["direct"] == 2
     assert called["react"] == 0
-    assert called["max_tokens"] == 900
+    assert called["max_tokens"] == 2048
+    assert called["reasoning_effort"] == "low"
     assert "vegetation-stress proxy" in text
+    assert "internal thought" not in text
 
 
 def test_assessment_pdf_includes_signals_formatted_gria_and_measurements(api, example):

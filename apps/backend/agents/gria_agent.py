@@ -169,11 +169,14 @@ def _make_llm(
     for_fallback: bool = False,
     max_tokens: int = 2048,
     timeout: float | None = None,
+    reasoning_effort: str | None = None,
 ):
     """Build a ChatOpenAI client pointing at OpenRouter's /api/v1/chat/completions endpoint."""
     base_url = _normalize_openrouter_base_url(settings.OPENROUTER_BASE_URL)
     headers = _openrouter_headers()
     extra_body: dict = {"provider": {"allow_fallbacks": True}}
+    if reasoning_effort:
+        extra_body["reasoning"] = {"effort": reasoning_effort}
     # On the primary call, let OpenRouter fail over across 2 independent free models server-side
     # in a single request so upstream 429s never waste extra client round-trips or RPM quota.
     if not for_fallback:
@@ -184,7 +187,7 @@ def _make_llm(
         model=model_name,
         api_key=settings.OPENROUTER_API_KEY.strip(),
         base_url=base_url,
-        temperature=0.2,
+        temperature=0.25,
         max_tokens=max_tokens,
         timeout=timeout if timeout is not None else settings.LLM_TIMEOUT_SECONDS,
         # Fail fast so bounded fallback immediately rotates to the next free model on 429/503.
@@ -192,6 +195,29 @@ def _make_llm(
         default_headers=headers or None,
         extra_body=extra_body,
     )
+
+
+def _extract_ai_text(msg) -> str:
+    """Extract visible text from an AIMessage whether content is a string or structured block list."""
+    if not isinstance(msg, AIMessage):
+        return ""
+    content = msg.content
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str) and block.strip():
+                parts.append(block.strip())
+            elif isinstance(block, dict):
+                btype = str(block.get("type") or "").lower()
+                if btype in ("reasoning", "thinking"):
+                    continue
+                text = block.get("text") or block.get("content")
+                if isinstance(text, str) and text.strip():
+                    parts.append(text.strip())
+        return "\n".join(parts).strip()
+    return ""
 
 
 def _create_agent(model):
@@ -221,14 +247,13 @@ The system provides model scores for a synthesized vegetation-greenness stress p
 
 """ + CREATOR_INFO
 
-REPORT_SYSTEM_PROMPT = """You are Gria, AgriShield's evidence-grounded agricultural analyst writing a concise report summary for a farmer or county agricultural officer.
-All backend-computed evidence (score, band, SHAP contributions, inputs, and any historical context) is already supplied in the prompt — produce a clear, well-structured plain-language analysis directly in one response.
-Use short headings and bullet points covering:
-1. Score meaning and limitations (vegetation-greenness stress proxy; not a live warning, calibrated probability, or confirmed crop/forage loss; state the exact county and period).
-2. Key drivers (top positive and negative SHAP contributions explained strictly as model associations, not proven causes).
-3. Trend/context or extrapolation caveats (when present in the evidence).
-4. Three practical, low-regret verification steps (field/pasture inspection, official Kenya Meteorological Department / county advisories, consulting local extension officers).
-Do not invent numbers, observations, or sources, and do not prescribe costly or irreversible actions."""
+REPORT_SYSTEM_PROMPT = """You are Gria, AgriShield's warm, insightful agricultural analyst writing directly for a farmer or county agricultural officer.
+All backend-computed model evidence (county, period, score, band, SHAP contributions, weather/vegetation/livelihood features, and any trend or national context) is already supplied in the prompt. Synthesize and interpret this specific county's numbers in your own natural, clear reasoning — tailor the explanation to what the actual rainfall, soil moisture, temperature, NDVI, forage dryness, and county livelihood mix show rather than repeating a generic boilerplate template.
+Stay scientifically honest:
+- State the county and observation period clearly, and note that the score is a model proxy for vegetation-greenness stress (not a live alert, calibrated probability, or confirmed crop/forage loss).
+- Interpret the strongest positive and negative SHAP drivers as model associations, not proven causes.
+- Mention trend/national context or any out-of-range extrapolation warning when present in the evidence.
+- Suggest practical, low-regret next checks tailored to the situation (e.g. field/pasture checks, Kenya Meteorological Department advisories, consulting local agricultural or livestock extension officers); never prescribe costly or irreversible actions and never invent numbers or sources."""
 
 
 def _is_creator_question(msg: str) -> bool:
@@ -265,7 +290,7 @@ if _has_usable_api_key(settings.OPENROUTER_API_KEY):
     candidates = [settings.OPENROUTER_MODEL] + [m for m in FALLBACK_MODELS if m != settings.OPENROUTER_MODEL]
     for cand in candidates:
         try:
-            llm = _make_llm(cand)
+            llm = _make_llm(cand, reasoning_effort="low")
             active_model = cand
             if cand != settings.OPENROUTER_MODEL:
                 logging_service.warning("Gria primary %s failed init, using %s", settings.OPENROUTER_MODEL, cand)
@@ -368,7 +393,7 @@ def invoke_with_fallback(
                         "Gria %s failed (%s), retrying OpenRouter fallback %d/%d: %s",
                         active_model, _error_summary(e), attempts, max_fallbacks, fb,
                     )
-                    fb_llm = _make_llm(fb, for_fallback=True)
+                    fb_llm = _make_llm(fb, for_fallback=True, reasoning_effort="low")
                     fb_exec = _create_agent(fb_llm)
                     resp = fb_exec.invoke({"messages": msgs})
                     logging_service.info("Gria live OpenRouter fallback %s succeeded", fb)
@@ -380,11 +405,12 @@ def invoke_with_fallback(
         raise
 
 
-def invoke_report_explanation(prompt: str, *, max_seconds: float = 20.0) -> str | None:
-    """Fast, single-turn LLM synthesis for PDF/evidence reports (no ReAct tool loop).
+def invoke_report_explanation(prompt: str, *, max_seconds: float = 32.0) -> str | None:
+    """Fast, single-turn LLM synthesis for assessment & PDF reports (no ReAct tool loop).
 
-    Avoids multi-turn tool retries on user-provided or future periods so report
-    generation stays fast (typically 2-5s) and strictly bounded within ``max_seconds``.
+    Uses ``reasoning.effort='low'`` and a generous ``max_tokens=2048`` budget so
+    reasoning-capable free models do not burn the whole token budget on hidden
+    thinking and return an empty content field.
     """
     if agent_executor is None:
         return None
@@ -392,34 +418,49 @@ def invoke_report_explanation(prompt: str, *, max_seconds: float = 20.0) -> str 
     if llm is None:
         response = invoke_with_fallback([HumanMessage(content=prompt)])
         for message in reversed(response.get("messages", [])):
-            if isinstance(message, AIMessage) and isinstance(message.content, str) and message.content.strip():
-                return message.content.strip()
+            text = _extract_ai_text(message)
+            if text:
+                return text
         return None
 
     started = time.monotonic()
     messages = [SystemMessage(content=REPORT_SYSTEM_PROMPT), HumanMessage(content=prompt)]
-    primary_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), max(max_seconds * 0.6, 8.0))
+    primary_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), max(max_seconds * 0.65, 14.0))
     try:
-        direct_llm = _make_llm(active_model, max_tokens=900, timeout=primary_timeout)
+        direct_llm = _make_llm(
+            active_model,
+            max_tokens=2048,
+            timeout=primary_timeout,
+            reasoning_effort="low",
+        )
         reply = direct_llm.invoke(messages)
-        if isinstance(reply, AIMessage) and isinstance(reply.content, str) and reply.content.strip():
-            return reply.content.strip()
-        return None
+        text = _extract_ai_text(reply)
+        if text:
+            return text
+        logging_service.warning("Gria report direct call (%s) returned empty content; trying fallback", active_model)
     except Exception as exc:
         logging_service.warning("Gria report direct call (%s) failed: %s", active_model, _error_summary(exc))
+
+    for fb in _build_fallback_candidates(active_model)[:2]:
         remaining = max_seconds - (time.monotonic() - started)
         if remaining < 4.0:
-            return None
-        for fb in _build_fallback_candidates(active_model)[:1]:
-            try:
-                fb_llm = _make_llm(fb, for_fallback=True, max_tokens=900, timeout=min(remaining, 10.0))
-                reply = fb_llm.invoke(messages)
-                if isinstance(reply, AIMessage) and isinstance(reply.content, str) and reply.content.strip():
-                    logging_service.info("Gria report direct fallback %s succeeded", fb)
-                    return reply.content.strip()
-            except Exception as fe:
-                logging_service.warning("Gria report fallback %s failed: %s", fb, _error_summary(fe))
-        return None
+            break
+        try:
+            fb_llm = _make_llm(
+                fb,
+                for_fallback=True,
+                max_tokens=2048,
+                timeout=min(remaining, 14.0),
+                reasoning_effort="low",
+            )
+            reply = fb_llm.invoke(messages)
+            text = _extract_ai_text(reply)
+            if text:
+                logging_service.info("Gria report direct fallback %s succeeded", fb)
+                return text
+        except Exception as fe:
+            logging_service.warning("Gria report fallback %s failed: %s", fb, _error_summary(fe))
+    return None
 
 
 def _compact_chat_evidence(evidence: dict) -> dict:
@@ -528,8 +569,9 @@ def chat(message, county_name=None, month=None, document_context=None, document_
         response = invoke_with_fallback(all_messages)
         ai_message = ""
         for msg in reversed(response.get("messages", [])):
-            if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
-                ai_message = msg.content.strip()
+            extracted = _extract_ai_text(msg)
+            if extracted:
+                ai_message = extracted
                 break
         if not ai_message:
             logging_service.warning("Gria returned no AIMessage — summary fallback")
