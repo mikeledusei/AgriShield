@@ -50,7 +50,7 @@ docker run -p 8501:8501 \
 
 ## 6. Champion model
 
-XGBoost `champion_model.joblib` (validation F1 0.8689 on 2022-2023, 47 counties, 6204 rows). Hash in `training_feature_ranges.json` is verified on load. `REQUIRE_MODEL_HASH=True` must stay True in production.
+XGBoost `champion_model.joblib` (regularized, `2022-2023` val ROC-AUC 0.9731 / LogLoss 0.1906 / F1 0.8481; `2024-2025` holdout F1 0.6230 / LogLoss 0.0943; 47 counties, 6204 rows). Hash in `training_feature_ranges.json` is verified on load. `REQUIRE_MODEL_HASH=True` must stay True in production.
 
 ## 7. Retention
 

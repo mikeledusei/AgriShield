@@ -2,7 +2,7 @@
 AgriShield Prediction & TreeSHAP Explainability Engine (2015-2025 pipeline).
 
 Scorer: XGBoost champion (ml_artifacts/champion_model.joblib → xgboost_agrishield_v1.joblib),
-selected on 2022-2023 validation F1 (0.8689). LightGBM artifact remains in ml_artifacts
+selected on 2022-2023 temporal validation (ROC-AUC 0.9731, LogLoss 0.1906, F1 0.8481). LightGBM artifact remains in ml_artifacts
 for reproducibility but is not served. Loaded only after its SHA-256 matches the hash
 recorded with the training ranges. Explainability: exact TreeSHAP contributions.
 
