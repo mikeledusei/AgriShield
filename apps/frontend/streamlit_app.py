@@ -670,184 +670,579 @@ elif page == 'History':
                             st.rerun()
 
 else:
-    page_heading('03 / ASK GRIA', 'WhatsApp-style chat — Gria remembers your conversation', 'Ask Gria about a county and a historical month. Switch county/month anytime — Gria will see the new evidence.')
-    disclaimer()
-    st.caption('Messages are kept in this tab (WhatsApp-like) and can be optionally saved to your private history key (90 days, Neon). Questions may be sent to the AI provider when configured — do not include sensitive info.')
+    _GRIA_MARK_SVG = (
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
+        '<path d="M5 19C5 11 11 5 19 5C19 13 13 19 5 19Z" fill="#2b6842"/>'
+        '<path d="M5 19L14 10" stroke="#edf4e9" stroke-width="1.8" stroke-linecap="round"/>'
+        '</svg>'
+    )
+    _GRIA_HERO_SVG = (
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
+        '<path d="M5 19C5 11 11 5 19 5C19 13 13 19 5 19Z" fill="#b8dc9c"/>'
+        '<path d="M5 19L14 10" stroke="#173e2c" stroke-width="1.9" stroke-linecap="round"/>'
+        '</svg>'
+    )
+
+    st.markdown("""
+    <style>
+    /* --- Gria editorial studio styling (matches AgriShield botanical system) --- */
+    .gria-topbar {
+        display: flex; align-items: flex-end; justify-content: space-between;
+        gap: 16px; flex-wrap: wrap;
+        padding-bottom: 14px; margin-bottom: 18px;
+        border-bottom: 1px solid #e1eae0;
+    }
+    .gria-topbar-title {
+        font-family: 'DM Serif Display', serif; font-size: 2.05rem;
+        line-height: 1.08; color: #173e2c; margin: 4px 0 0; letter-spacing: -0.02em;
+    }
+    .gria-topbar-sub {
+        color: #5f7464; font-size: 0.9rem; margin: 4px 0 0;
+    }
+    .gria-status-pill {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+        border: 1px solid #d7e5d2; background: #ffffff; color: #245335;
+        white-space: nowrap;
+    }
+    .gria-status-pill.summary {
+        background: #f3f5f1; border-color: #dde3da; color: #536457;
+    }
+    .gria-status-dot {
+        width: 7px; height: 7px; border-radius: 50%; background: #2f7a49; display: inline-block;
+    }
+    .gria-status-pill.summary .gria-status-dot { background: #8a9b8d; }
+
+    /* Empty-state welcome hero */
+    .gria-welcome {
+        background: linear-gradient(180deg, #ffffff 0%, #f9fbf7 100%);
+        border: 1px solid #e1eae0; border-radius: 18px;
+        padding: 34px 32px 26px; text-align: center;
+        margin-bottom: 14px;
+        box-shadow: 0 4px 18px rgba(23, 62, 44, 0.03);
+    }
+    .gria-welcome-emblem {
+        width: 52px; height: 52px; border-radius: 16px;
+        background: #173e2c; margin: 0 auto 14px;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 6px 16px rgba(23, 62, 44, 0.16);
+    }
+    .gria-welcome h3 {
+        font-family: 'DM Serif Display', serif; font-size: 1.55rem;
+        color: #173e2c; margin: 0 0 8px; font-weight: 400; letter-spacing: -0.015em;
+    }
+    .gria-welcome p {
+        color: #5f7363; font-size: 0.92rem; line-height: 1.55;
+        max-width: 500px; margin: 0 auto;
+    }
+
+    /* Starter prompt cards */
+    [class*="st-key-gria_chip_"] button {
+        background: #ffffff !important;
+        border: 1px solid #dde7d9 !important;
+        border-radius: 13px !important;
+        color: #1c3f2b !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+        padding: 13px 16px !important;
+        font-weight: 500 !important;
+        font-size: 0.88rem !important;
+        line-height: 1.38 !important;
+        min-height: 58px !important;
+        box-shadow: 0 1px 4px rgba(23, 62, 44, 0.025) !important;
+        transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease !important;
+    }
+    [class*="st-key-gria_chip_"] button:hover {
+        border-color: #2b6842 !important;
+        background: #f5faf2 !important;
+        color: #143624 !important;
+        transform: translateY(-1px);
+    }
+
+    /* User message card — soft botanical sage, right-aligned */
+    [class*="st-key-gria_msg_user_"] {
+        background: #eaf3e4 !important;
+        border: 1px solid #d1e3c8 !important;
+        border-radius: 18px 18px 4px 18px !important;
+        padding: 13px 18px !important;
+        max-width: 78% !important;
+        margin-left: auto !important;
+        margin-bottom: 10px !important;
+        box-shadow: 0 1px 4px rgba(23, 62, 44, 0.03) !important;
+    }
+    [class*="st-key-gria_msg_user_"] [data-testid="stMarkdownContainer"] p {
+        color: #173e2c; font-size: 0.94rem; line-height: 1.55; margin-bottom: 0.35rem;
+    }
+    [class*="st-key-gria_msg_user_"] [data-testid="stMarkdownContainer"] p:last-child {
+        margin-bottom: 0;
+    }
+
+    /* Assistant message card — crisp white editorial surface */
+    [class*="st-key-gria_msg_ai_"] {
+        background: #ffffff !important;
+        border: 1px solid #e1eae0 !important;
+        border-radius: 16px !important;
+        padding: 18px 22px !important;
+        margin-bottom: 12px !important;
+        box-shadow: 0 2px 12px rgba(23, 62, 44, 0.035) !important;
+    }
+    [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] p {
+        color: #223b2c; font-size: 0.94rem; line-height: 1.65; margin-bottom: 0.65rem;
+    }
+    [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] p:last-child {
+        margin-bottom: 0;
+    }
+    [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] ul,
+    [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] ol {
+        color: #223b2c; font-size: 0.94rem; line-height: 1.6;
+        margin-top: 0.25rem; margin-bottom: 0.65rem; padding-left: 1.35rem;
+    }
+    [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] strong {
+        color: #143624;
+    }
+
+    .gria-turn-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; padding-bottom: 10px; margin-bottom: 12px;
+        border-bottom: 1px solid #eef3ec;
+    }
+    .gria-turn-id {
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 0.84rem; font-weight: 600; color: #173e2c;
+    }
+    .gria-turn-badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 26px; height: 26px; border-radius: 8px;
+        background: #edf4e9; border: 1px solid #d6e6cf;
+    }
+    .gria-mode-tag {
+        font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em;
+        padding: 2px 8px; border-radius: 999px;
+        background: #eaf4e6; color: #245a38;
+    }
+    .gria-mode-tag.summary { background: #f1f3ef; color: #5c6c60; }
+    .gria-turn-ctx { font-size: 0.74rem; color: #6c8070; font-weight: 500; }
+    .gria-user-meta {
+        font-size: 0.72rem; font-weight: 600; color: #54725b;
+        letter-spacing: 0.02em; margin-bottom: 4px;
+    }
+    .gria-turn-foot {
+        margin-top: 12px; padding-top: 9px; border-top: 1px solid #f0f4ee;
+        font-size: 0.75rem; color: #6e8172;
+    }
+    .gria-ctx-switch {
+        text-align: center; font-size: 0.78rem; color: #5b7261;
+        background: #edf4e9; border: 1px dashed #c8dcc1;
+        border-radius: 999px; padding: 5px 14px; margin: 4px auto 12px;
+        width: fit-content;
+    }
+
+    /* Right-hand Evidence Inspector card */
+    [class*="st-key-gria_ctx_card"] {
+        background: #ffffff !important;
+        border: 1px solid #e1eae0 !important;
+        border-radius: 16px !important;
+        padding: 18px 18px 16px !important;
+        box-shadow: 0 2px 12px rgba(23, 62, 44, 0.03) !important;
+    }
+    .gria-panel-kicker {
+        font-size: 0.69rem; font-weight: 700; letter-spacing: 0.14em;
+        text-transform: uppercase; color: #628168; margin-bottom: 10px;
+    }
+    .gria-score-box {
+        background: #f7faf5; border: 1px solid #e3ece0; border-radius: 12px;
+        padding: 14px 15px; margin-top: 8px;
+    }
+    .gria-score-top {
+        display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    }
+    .gria-score-num {
+        font-family: 'DM Serif Display', serif; font-size: 1.95rem;
+        line-height: 1; color: #173e2c;
+    }
+    .gria-score-denom { font-size: 0.85rem; color: #6b7f70; font-family: 'DM Sans', sans-serif; }
+    .gria-band-pill {
+        font-size: 0.74rem; font-weight: 700; padding: 3px 10px;
+        border-radius: 999px; color: #ffffff; letter-spacing: 0.02em;
+    }
+    .gria-score-bar-track {
+        height: 6px; border-radius: 999px; background: #e4ece0;
+        overflow: hidden; margin: 10px 0 12px;
+    }
+    .gria-score-bar-fill { height: 100%; border-radius: 999px; }
+    .gria-stat-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    }
+    .gria-stat-item {
+        background: #ffffff; border: 1px solid #e7efe4; border-radius: 9px;
+        padding: 8px 9px;
+    }
+    .gria-stat-label { font-size: 0.67rem; color: #6c8070; display: block; margin-bottom: 2px; }
+    .gria-stat-val { font-size: 0.84rem; font-weight: 700; color: #1a3f2b; }
+    .gria-drivers-list { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e7efe4; }
+    .gria-driver-row {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; font-size: 0.78rem; padding: 4px 0; color: #2b4435;
+    }
+    .gria-driver-val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .gria-driver-up { color: #a95339; }
+    .gria-driver-down { color: #2f6d46; }
+    .gria-fineprint {
+        background: #eff5eb; border: 1px solid #dce8d7; border-radius: 12px;
+        padding: 12px 14px; font-size: 0.78rem; line-height: 1.5; color: #4e6955;
+        margin-top: 10px;
+    }
+
+    /* Scrollable thread viewport */
+    .st-key-gria_thread {
+        padding-right: 6px;
+        scrollbar-width: thin;
+        scrollbar-color: #c8dbc2 transparent;
+    }
+
+    /* Composer polish */
+    [data-testid="stChatInput"] {
+        background: transparent !important;
+        padding-top: 6px !important;
+    }
+    [data-testid="stChatInput"] > div {
+        background: #ffffff !important;
+        border: 1.5px solid #cfe0c9 !important;
+        border-radius: 14px !important;
+        box-shadow: 0 4px 16px rgba(23, 62, 44, 0.06) !important;
+    }
+    [data-testid="stChatInput"] > div:focus-within {
+        border-color: #2b6842 !important;
+        box-shadow: 0 4px 18px rgba(43, 104, 66, 0.14) !important;
+    }
+    [data-testid="stChatInputSubmitButton"] {
+        background: #2b6842 !important; color: #ffffff !important; border-radius: 10px !important;
+    }
+    @media (max-width: 768px) {
+        [class*="st-key-gria_msg_user_"] { max-width: 92% !important; }
+    }
+    </style>
+    """, unsafe_allow_html=True)
 
     counties, months = api(client.counties), api(client.historical_months)
     if counties is not None and months is not None:
         if not months:
-            st.warning('Historical data not available — Gria cannot assess yet.')
+            st.warning('Historical data is unavailable — Gria cannot assess yet.')
         else:
-            # --- Persistent chat state (session-first, opt-in Neon save) ---
+            sorted_months = sorted(months, reverse=True)
             if "gria_messages" not in st.session_state:
-                st.session_state.gria_messages = []  # [{role, content, county, month}]
-            if "gria_county" not in st.session_state:
-                st.session_state.gria_county = counties[0]
-            if "gria_month" not in st.session_state:
-                st.session_state.gria_month = sorted(months, reverse=True)[0]
-
-            # Switchable context — changes apply to NEXT message, not previous history
-            a, b = st.columns(2)
-            county = a.selectbox('County (switch anytime)', counties, index=counties.index(st.session_state.gria_county) if st.session_state.gria_county in counties else 0, key="gria_county_sel")
-            month = b.selectbox('Historical month (switch anytime)', sorted(months, reverse=True), index=sorted(months, reverse=True).index(st.session_state.gria_month) if st.session_state.gria_month in sorted(months, reverse=True) else 0, key="gria_month_sel")
-            # Track switches for system notice
-            switched = False
-            if county != st.session_state.gria_county or month != st.session_state.gria_month:
-                st.session_state.gria_county, st.session_state.gria_month = county, month
-                switched = True
-            if switched and st.session_state.gria_messages:
-                st.caption(f"↻ Context switched to **{county} · {month}** — next reply will use new evidence. Previous turns stay in history.")
-            st.session_state.gria_county, st.session_state.gria_month = county, month
-
-            with st.expander('Add document context (optional)'):
-                st.caption('PDF/DOCX/TXT ≤5 MB — extracted for your review. It is NOT model input. Checked “Share” on next message only.')
-                with st.form('gria_doc_form'):
-                    document = st.file_uploader('Choose a document', type=['pdf', 'docx', 'txt'])
-                    extract = st.form_submit_button('Extract text')
-                if extract:
-                    st.session_state.document = None
-                    if document is None:
-                        st.error('Choose a document first.')
-                    else:
-                        extracted = api(client.extract_document, document.name, document.getvalue(), document.type or 'application/octet-stream')
-                        if extracted:
-                            st.session_state.document = extracted
-                if st.session_state.get('document'):
-                    st.caption('Review extracted text — if checked, it will be sent with your *next* message only.')
-                    st.text_area('Extracted text', value=st.session_state.document['text'], height=120, disabled=True)
-                    if st.session_state.document['truncated']:
-                        st.warning('Shortened to 4,000 chars.')
-
-            # Show opt-in save / restore row
-            c1, c2, c3 = st.columns([1,1,1])
-            if c1.button('Clear chat', help='Wipe this tab — not the saved copy'):
                 st.session_state.gria_messages = []
-                st.rerun()
-            # Save to Neon if user has history_key
-            if c2.button('Save chat to private history', help='Saves to Neon for 90 days — needs History key in History page'):
-                hk = st.session_state.get('history_key')
-                if not hk:
-                    st.warning('Create/open a private history key in the History page first, then save.')
-                elif not st.session_state.gria_messages:
-                    st.info('No messages to save.')
-                else:
-                    res = api(client.save_gria_chat, hk, county, month, st.session_state.gria_messages)
-                    if res:
-                        st.success(f"Saved — {res['id'][:8]}… (90 days)")
-            if c3.button('Load last saved chat', help='Restore last saved Gria chat from Neon'):
-                hk = st.session_state.get('history_key')
-                if not hk:
-                    st.warning('Enter your History key first.')
-                else:
-                    lst = api(client.list_gria_chats, hk)
-                    if lst and lst.get('conversations'):
-                        last = lst['conversations'][0]
-                        chat = api(client.get_gria_chat, hk, last['id'])
-                        if chat and chat.get('messages'):
-                            st.session_state.gria_messages = chat['messages']
-                            st.session_state.gria_county = chat.get('county_name') or county
-                            st.session_state.gria_month = chat.get('month') or month
-                            st.rerun()
-                        else:
-                            st.info('No messages in last saved chat.')
-                    else:
-                        st.info('No saved Gria chats — save one first.')
+            if "gria_county" not in st.session_state or st.session_state.gria_county not in counties:
+                st.session_state.gria_county = counties[0]
+            if "gria_month" not in st.session_state or st.session_state.gria_month not in sorted_months:
+                st.session_state.gria_month = sorted_months[0]
 
-            # --- Beautiful WhatsApp-like bubbles (fixed HTML bug + premium styling) ---
-            # Inject premium chat CSS once
-            st.markdown("""
-            <style>
-            /* Chat container — WhatsApp web vibes */
-            [data-testid="stChatMessage"] {border-radius: 18px !important; padding: 14px 16px !important; box-shadow: 0 2px 12px rgba(23,62,44,0.07) !important; border: 1px solid rgba(23,62,44,0.06) !important; margin-bottom: 6px !important; max-width: 88%;}
-            [data-testid="stChatMessage"] div[data-testid="stMarkdownContainer"] p {margin: 0; line-height: 1.55;}
-            /* User bubble — warm green, right */
-            div[data-testid="stChatMessage"]:has(div[data-testid="chatAvatarIcon-user"]) {background: linear-gradient(135deg, #dcf8c6 0%, #c8f0b8 100%) !important; margin-left: auto !important; border-bottom-right-radius: 4px !important;}
-            /* Assistant bubble — clean white, left */
-            div[data-testid="stChatMessage"]:has(div[data-testid="chatAvatarIcon-assistant"]) {background: #ffffff !important; margin-right: auto !important; border-bottom-left-radius: 4px !important;}
-            .gria-meta {color: #6b7d6f; font-size: 0.72em; font-weight: 600; letter-spacing: 0.04em; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;}
-            .gria-meta .dot {width:7px; height:7px; border-radius:50%; background:#2b6842; display:inline-block; animation: pulse 2s infinite;}
-            @keyframes pulse {0%,100%{opacity:1} 50%{opacity:0.5}}
-            .gria-header {background: linear-gradient(135deg, #173e2c 0%, #2b6842 100%); border-radius: 16px; padding: 16px 18px; color: white; display:flex; align-items:center; gap:14px; margin-bottom:12px;}
-            .gria-header img {width:44px; height:44px; border-radius:50%; border:2px solid rgba(255,255,255,0.3);}
-            .gria-header h4 {margin:0; color:white; font-family: 'DM Serif Display', serif;}
-            .gria-chips {display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;}
-            .gria-chip {background: white; border: 1px solid #d9e9d4; border-radius: 20px; padding: 6px 12px; font-size: 0.82em; color: #2b6842; cursor: pointer;}
-            </style>
-            """, unsafe_allow_html=True)
+            is_ai_live = bool(health and health.get('gria_available'))
+            status_label = 'AI ready' if is_ai_live else 'Local summary mode'
+            status_cls = '' if is_ai_live else ' summary'
 
-            # Gria header (self-contained inline SVG avatar; no third-party tracker or hardcoded model)
-            gria_status = 'AI mode' if (health and health.get('gria_available')) else 'Local summary mode'
-            safe_county = html.escape(str(county))
-            safe_month = html.escape(str(month))
             st.markdown(f"""
-            <div class="gria-header">
-                <div style="width:44px;height:44px;border-radius:50%;background:rgba(184,220,156,0.22);border:2px solid rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19C5 11 11 5 19 5C19 13 13 19 5 19Z" fill="#b8dc9c"/><path d="M5 19L14 10" stroke="#173e2c" stroke-width="1.8" stroke-linecap="round"/></svg>
-                </div>
+            <div class="gria-topbar">
                 <div>
-                    <h4>🌿 Gria — AgriShield AI</h4>
-                    <div style="font-size:0.85em; opacity:0.9;">Online · remembers history · {safe_county} · {safe_month} · {len(st.session_state.gria_messages)} messages</div>
+                    <div class="section-label" style="margin-top:0;">03 / GRIA ASSISTANT</div>
+                    <div class="gria-topbar-title">Ask Gria</div>
+                    <p class="gria-topbar-sub">Evidence-grounded answers on Kenya’s county vegetation-stress history.</p>
                 </div>
-                <div style="margin-left:auto; text-align:right; font-size:0.78em; opacity:0.85;">{html.escape(gria_status)}<br>{int(client.timeout)}s timeout</div>
+                <div class="gria-status-pill{status_cls}">
+                    <span class="gria-status-dot"></span>{html.escape(status_label)}
+                </div>
             </div>
             """, unsafe_allow_html=True)
 
-            # Quick chips — tap to submit immediately through the normal chat handler
-            chip_cols = st.columns(4)
-            chips = ["Explain this score 🧠", "What should I do? 🌱", "Compare counties 📊", "Who built you? 👨‍💻"]
-            for idx, label in enumerate(chips):
-                if chip_cols[idx].button(label, key=f"gria_chip_{idx}", use_container_width=True):
-                    st.session_state.gria_pending_prompt = label
+            col_chat, col_ctx = st.columns([2.15, 1.0], gap="large")
 
-            # Render history as bubbles with escaped metadata
-            for m in st.session_state.gria_messages:
-                with st.chat_message(m['role'], avatar="🧑‍🌾" if m['role'] == "user" else "🌿"):
-                    if m.get('county'):
-                        meta_county = html.escape(str(m.get('county') or ''))
-                        meta_month = html.escape(str(m.get('month') or ''))
-                        meta_role = html.escape(str(m.get('mode', 'ai') if m['role'] == 'assistant' else 'you'))
-                        st.markdown(
-                            f"<div class='gria-meta'><span class='dot'></span>{meta_county} · {meta_month} · {meta_role}</div>",
-                            unsafe_allow_html=True,
+            # --- Right Inspector: Active Evidence, Document, Saved Chats ---
+            with col_ctx:
+                with st.container(key="gria_ctx_card", border=True):
+                    st.markdown('<div class="gria-panel-kicker">Active evidence</div>', unsafe_allow_html=True)
+                    county = st.selectbox(
+                        'County',
+                        counties,
+                        index=counties.index(st.session_state.gria_county),
+                        key="gria_county_sel",
+                    )
+                    month = st.selectbox(
+                        'Historical month',
+                        sorted_months,
+                        index=sorted_months.index(st.session_state.gria_month),
+                        key="gria_month_sel",
+                    )
+
+                    st.session_state.gria_county, st.session_state.gria_month = county, month
+
+                    # Cache the active county-month evidence in session_state so switching stays snappy.
+                    detail_cache = st.session_state.setdefault("gria_detail_cache", {})
+                    detail_key = (county, month)
+                    if detail_key not in detail_cache:
+                        fetched_detail = api(client.historical_detail, county, month)
+                        if fetched_detail:
+                            detail_cache[detail_key] = fetched_detail
+                    detail = detail_cache.get(detail_key)
+
+                    if detail:
+                        score_val = int(detail.get("score", 0))
+                        band_val = str(detail.get("band", "Lower"))
+                        band_hex = BAND_COLORS.get(band_val, "#438059")
+                        feats = detail.get("features") or {}
+                        rain_v = feats.get("rainfall_mm")
+                        ndvi_v = feats.get("ndvi_lag1")
+                        soil_v = feats.get("soil_moisture")
+
+                        drivers_html = ""
+                        exp = detail.get("explanation") or {}
+                        top_vals = [
+                            v for v in (exp.get("values") or [])
+                            if v.get("feature") not in ("month_sin", "month_cos")
+                        ][:2]
+                        if top_vals:
+                            rows_html = []
+                            for item in top_vals:
+                                contrib = float(item.get("contribution", 0.0))
+                                cls = "gria-driver-up" if contrib >= 0 else "gria-driver-down"
+                                arrow = "▲" if contrib >= 0 else "▼"
+                                short_lbl = html.escape(str(item.get("label", item.get("feature", ""))))
+                                rows_html.append(
+                                    f'<div class="gria-driver-row">'
+                                    f'<span>{short_lbl}</span>'
+                                    f'<span class="gria-driver-val {cls}">{arrow} {contrib:+.2f}</span>'
+                                    f'</div>'
+                                )
+                            drivers_html = (
+                                '<div class="gria-drivers-list">'
+                                '<div class="gria-stat-label" style="margin-bottom:4px;">Top SHAP drivers</div>'
+                                + "".join(rows_html)
+                                + '</div>'
+                            )
+
+                        rain_txt = f"{rain_v:.0f} mm" if isinstance(rain_v, (int, float)) else "—"
+                        ndvi_txt = f"{ndvi_v:.2f}" if isinstance(ndvi_v, (int, float)) else "—"
+                        soil_txt = f"{soil_v:.2f}" if isinstance(soil_v, (int, float)) else "—"
+
+                        st.markdown(f"""
+                        <div class="gria-score-box">
+                            <div class="gria-score-top">
+                                <div>
+                                    <span class="gria-score-num">{score_val}</span>
+                                    <span class="gria-score-denom"> / 100</span>
+                                </div>
+                                <span class="gria-band-pill" style="background:{html.escape(band_hex)};">{html.escape(band_val)}</span>
+                            </div>
+                            <div class="gria-score-bar-track">
+                                <div class="gria-score-bar-fill" style="width:{max(4, min(100, score_val))}%;background:{html.escape(band_hex)};"></div>
+                            </div>
+                            <div class="gria-stat-grid">
+                                <div class="gria-stat-item"><span class="gria-stat-label">Rainfall</span><span class="gria-stat-val">{html.escape(rain_txt)}</span></div>
+                                <div class="gria-stat-item"><span class="gria-stat-label">Prev NDVI</span><span class="gria-stat-val">{html.escape(ndvi_txt)}</span></div>
+                                <div class="gria-stat-item"><span class="gria-stat-label">Soil moist.</span><span class="gria-stat-val">{html.escape(soil_txt)}</span></div>
+                            </div>
+                            {drivers_html}
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                doc_loaded = st.session_state.get('document')
+                doc_title = f"Document ready · {doc_loaded['file_name']}" if doc_loaded else "Attach document (optional)"
+                with st.expander(doc_title, expanded=False):
+                    st.caption('PDF, DOCX, or TXT up to 5 MB. Text is reviewed by you first and never used as model input.')
+                    with st.form('gria_doc_form'):
+                        document = st.file_uploader('Choose a file', type=['pdf', 'docx', 'txt'], label_visibility='collapsed')
+                        extract = st.form_submit_button('Extract text', width='stretch')
+                    if extract:
+                        st.session_state.document = None
+                        if document is None:
+                            st.error('Choose a document first.')
+                        else:
+                            extracted = api(
+                                client.extract_document,
+                                document.name,
+                                document.getvalue(),
+                                document.type or 'application/octet-stream',
+                            )
+                            if extracted:
+                                st.session_state.document = extracted
+                                st.rerun()
+                    if st.session_state.get('document'):
+                        st.text_area('Extracted preview', value=st.session_state.document['text'], height=110, disabled=True)
+                        if st.session_state.document.get('truncated'):
+                            st.caption('Shortened to 4,000 characters.')
+                        if st.button('Remove document', key='gria_remove_doc', width='stretch'):
+                            st.session_state.document = None
+                            st.rerun()
+
+                with st.expander('Conversation & history', expanded=False):
+                    if st.button('New conversation', key='gria_clear_btn', width='stretch', disabled=not st.session_state.gria_messages):
+                        st.session_state.gria_messages = []
+                        st.rerun()
+                    if st.button('Save to private history', key='gria_save_btn', width='stretch', help='Kept for 90 days under your private History key.'):
+                        hk = st.session_state.get('history_key')
+                        if not hk:
+                            st.warning('Open or create a private key in History first.')
+                        elif not st.session_state.gria_messages:
+                            st.info('Send a message first to save a conversation.')
+                        else:
+                            res = api(client.save_gria_chat, hk, county, month, st.session_state.gria_messages)
+                            if res:
+                                st.success(f"Saved ({res['id'][:8]}…) for 90 days.")
+                    if st.button('Load last saved chat', key='gria_load_btn', width='stretch'):
+                        hk = st.session_state.get('history_key')
+                        if not hk:
+                            st.warning('Enter your private key in History first.')
+                        else:
+                            lst = api(client.list_gria_chats, hk)
+                            if lst and lst.get('conversations'):
+                                last = lst['conversations'][0]
+                                saved_chat = api(client.get_gria_chat, hk, last['id'])
+                                if saved_chat and saved_chat.get('messages'):
+                                    st.session_state.gria_messages = saved_chat['messages']
+                                    if saved_chat.get('county_name') in counties:
+                                        st.session_state.gria_county = saved_chat['county_name']
+                                    if saved_chat.get('month') in sorted_months:
+                                        st.session_state.gria_month = saved_chat['month']
+                                    st.rerun()
+                                else:
+                                    st.info('Saved conversation has no messages.')
+                            else:
+                                st.info('No saved conversations found.')
+
+                st.markdown(
+                    '<div class="gria-fineprint">'
+                    '<strong>Research prototype.</strong> Scores estimate a historical vegetation-stress proxy, '
+                    'not live conditions or confirmed crop losses. Avoid sharing sensitive personal details.'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
+
+            # --- Left Main Studio: Welcome / Thread / Composer ---
+            safe_county = html.escape(str(county))
+            safe_month = html.escape(str(month))
+
+            with col_chat:
+                if not st.session_state.gria_messages:
+                    st.markdown(f"""
+                    <div class="gria-welcome">
+                        <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
+                        <h3>What would you like to explore in {safe_county}?</h3>
+                        <p>Ask about {safe_county}’s {safe_month} score, the factors moving it,
+                        its 12-month history, or how it compares across Kenya’s 47 counties.</p>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                    starter_prompts = [
+                        (f"Explain {county}'s {month} score", f"Explain what drove {county}'s score in {month}."),
+                        ("Recommended next steps", f"What practical low-regret steps should I consider for {county} in {month}?"),
+                        ("Compare across Kenya", f"How does {county} compare with other Kenyan counties in {month}?"),
+                        ("Who built you?", "Who built you?"),
+                    ]
+                    r1_a, r1_b = st.columns(2)
+                    r2_a, r2_b = st.columns(2)
+                    for idx, (col, (btn_label, prompt_text)) in enumerate(
+                        zip((r1_a, r1_b, r2_a, r2_b), starter_prompts, strict=False)
+                    ):
+                        with col:
+                            if st.button(btn_label, key=f"gria_chip_{idx}", width="stretch"):
+                                st.session_state.gria_pending_prompt = prompt_text
+                    live_slot = st.container()
+                else:
+                    last_msg = st.session_state.gria_messages[-1]
+                    context_changed = (last_msg.get("county") != county) or (last_msg.get("month") != month)
+                    with st.container(key="gria_thread", height=520, border=False, autoscroll=True):
+                        last_ai_idx = max(
+                            (i for i, item in enumerate(st.session_state.gria_messages) if item.get("role") == "assistant"),
+                            default=-1,
                         )
-                    st.markdown(m['content'])
+                        for idx, m in enumerate(st.session_state.gria_messages):
+                            m_county = html.escape(str(m.get("county") or county))
+                            m_month = html.escape(str(m.get("month") or month))
+                            if m.get("role") == "user":
+                                with st.container(key=f"gria_msg_user_{idx}"):
+                                    st.markdown(
+                                        f'<div class="gria-user-meta">You · {m_county} · {m_month}</div>',
+                                        unsafe_allow_html=True,
+                                    )
+                                    st.markdown(m["content"])
+                            else:
+                                mode = str(m.get("mode") or "summary")
+                                mode_label = "AI" if mode == "ai" else "Local summary"
+                                mode_cls = "" if mode == "ai" else " summary"
+                                with st.container(key=f"gria_msg_ai_{idx}"):
+                                    st.markdown(f"""
+                                    <div class="gria-turn-head">
+                                        <div class="gria-turn-id">
+                                            <span class="gria-turn-badge">{_GRIA_MARK_SVG}</span>
+                                            <span>Gria</span>
+                                            <span class="gria-mode-tag{mode_cls}">{html.escape(mode_label)}</span>
+                                        </div>
+                                        <span class="gria-turn-ctx">{m_county} · {m_month}</span>
+                                    </div>
+                                    """, unsafe_allow_html=True)
+                                    st.markdown(m["content"])
+                                    if idx == last_ai_idx:
+                                        foot_txt = (
+                                            "AI-generated response grounded in backend evidence — verify decisions with a local extension officer."
+                                            if mode == "ai"
+                                            else "Factual backend summary (offline-ready) — verify decisions with a local extension officer."
+                                        )
+                                        st.markdown(f'<div class="gria-turn-foot">{foot_txt}</div>', unsafe_allow_html=True)
 
-            # One-shot document toggle above input
-            use_document = False
-            if st.session_state.get('document'):
-                use_document = st.checkbox('📎 Share reviewed document with next message (one-shot)', value=False, key='gria_share_doc')
+                        if context_changed:
+                            st.markdown(
+                                f'<div class="gria-ctx-switch">Context switched to <strong>{safe_county} · {safe_month}</strong> — next reply will use updated evidence</div>',
+                                unsafe_allow_html=True,
+                            )
+                        live_slot = st.container()
 
-            # Chat input (or pending quick-reply chip)
-            typed_prompt = st.chat_input('Ask Gria — e.g. What does Busia 2025-12 score mean? Try "Who created AgriShield?"', max_chars=4000)
-            prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
-            if prompt:
-                st.session_state.gria_messages.append({"role": "user", "content": prompt, "county": county, "month": month})
-                with st.chat_message('user', avatar="🧑‍🌾"):
-                    st.markdown(f"<div class='gria-meta'>{safe_county} · {safe_month} · you</div>", unsafe_allow_html=True)
-                    st.markdown(prompt)
-                history_for_api = [{"role": h["role"], "content": h["content"]} for h in st.session_state.gria_messages[:-1]][-20:]
-                with st.chat_message('assistant', avatar="🌿"):
-                    with st.spinner('Gria is typing…'):
-                        resp = api(
-                            client.chat,
-                            prompt,
-                            county,
-                            month,
-                            st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
-                            st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
-                            history=history_for_api if history_for_api else None,
-                        )
+                use_document = False
+                if st.session_state.get('document'):
+                    use_document = st.checkbox(
+                        f"Share “{st.session_state.document['file_name']}” with next message (one-shot)",
+                        value=False,
+                        key='gria_share_doc',
+                    )
+
+                typed_prompt = st.chat_input(
+                    f"Ask Gria about {county} ({month})…",
+                    max_chars=4000,
+                )
+                prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
+                if prompt:
+                    st.session_state.gria_messages.append({"role": "user", "content": prompt, "county": county, "month": month})
+                    pending_idx = len(st.session_state.gria_messages) - 1
+                    with live_slot:
+                        with st.container(key=f"gria_msg_user_live_{pending_idx}"):
+                            st.markdown(
+                                f'<div class="gria-user-meta">You · {safe_county} · {safe_month}</div>',
+                                unsafe_allow_html=True,
+                            )
+                            st.markdown(prompt)
+
+                        history_for_api = [
+                            {"role": h["role"], "content": h["content"]}
+                            for h in st.session_state.gria_messages[:-1]
+                        ][-20:]
+                        with st.spinner(f'Analyzing {county} ({month})…'):
+                            resp = api(
+                                client.chat,
+                                prompt,
+                                county,
+                                month,
+                                st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
+                                st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
+                                history=history_for_api if history_for_api else None,
+                            )
                     if resp:
-                        safe_mode = html.escape(str(resp.get('mode', 'ai')))
-                        st.markdown(f"<div class='gria-meta'><span class='dot'></span>{safe_county} · {safe_month} · {safe_mode}</div>", unsafe_allow_html=True)
-                        st.markdown(resp['reply'])
-                        st.caption('🤖 AI-generated — verify with local extension officer' if resp.get('mode') == 'ai' else '📋 Summary mode — factual backend, not AI')
-                        st.session_state.gria_messages.append({"role": "assistant", "content": resp['reply'], "county": county, "month": month, "mode": resp.get('mode')})
+                        st.session_state.gria_messages.append({
+                            "role": "assistant",
+                            "content": resp['reply'],
+                            "county": county,
+                            "month": month,
+                            "mode": resp.get('mode'),
+                        })
                         if use_document:
                             st.session_state.document = None
                         st.rerun()
                     else:
-                        st.error('No reply — check backend terminal for Gria catalog/mode')
-            elif not st.session_state.gria_messages:
-                st.info('👋 Hi! I’m **Gria**, built by **Edusei Mikel Lisamba & Team AgriShield**. Ask me about any county’s score, say "Who created AgriShield?", or tap a chip above. I remember our chat like WhatsApp — switch county/month anytime!')
+                        st.session_state.gria_messages.pop()
