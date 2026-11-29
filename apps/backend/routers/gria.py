@@ -45,15 +45,27 @@ def enforce_ai_quota(request: Request, user: dict = Depends(get_current_user)) -
 
 @router.post("/chat", response_model=GriaChatResponse)
 def chat_with_gria(request: GriaChatRequest, user: dict = Depends(enforce_ai_quota)):
-    engine = get_engine()
-    if engine.model is None:
-        raise HTTPException(status_code=503, detail="The trained model is unavailable.")
-    if not request.county_name or not request.month:
-        raise HTTPException(status_code=422, detail="Choose a county and a historical month with available data.")
-    county = normalize_county_name(request.county_name)
-    history = engine.county_history.get(county)
-    if history is None or request.month not in set(history["year_month"].astype(str)):
-        raise HTTPException(status_code=422, detail="Choose a county and a historical month with available data.")
+    county_raw = (request.county_name or "").strip() or None
+    month_raw = (request.month or "").strip() or None
+    if bool(county_raw) != bool(month_raw):
+        raise HTTPException(
+            status_code=422,
+            detail="To attach historical evidence, provide both a county and a historical month — or leave both blank for general agricultural chat.",
+        )
+
+    county_clean = None
+    month_clean = None
+    if county_raw and month_raw:
+        engine = get_engine()
+        if engine.model is None:
+            raise HTTPException(status_code=503, detail="The trained model is unavailable.")
+        county = normalize_county_name(county_raw)
+        history = engine.county_history.get(county)
+        if history is None or month_raw not in set(history["year_month"].astype(str)):
+            raise HTTPException(status_code=422, detail="Choose a county and a historical month with available data.")
+        county_clean = county
+        month_clean = month_raw
+
     # Validate history shape (max 24 turns already in schema) and trim server-side too
     history_payload = None
     if request.history:
@@ -61,8 +73,8 @@ def chat_with_gria(request: GriaChatRequest, user: dict = Depends(enforce_ai_quo
     try:
         response = gria_agent.chat(
             request.message,
-            county_name=request.county_name,
-            month=request.month,
+            county_name=county_clean,
+            month=month_clean,
             document_context=request.document_context,
             document_name=request.document_name,
             history=history_payload,
