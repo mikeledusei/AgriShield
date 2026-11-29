@@ -109,6 +109,8 @@ build/
 develop-eggs/
 dist/
 downloads/
+!presentation/downloads/
+!presentation/downloads/**
 eggs/
 .eggs/
 lib/
