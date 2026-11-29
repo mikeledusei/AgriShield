@@ -601,7 +601,7 @@ elif page == 'Historical explorer':
         if not months:
             st.warning('No historical dataset is available on the backend. Ask the administrator to provision the processed data.')
         else:
-            month = st.selectbox('Historical observation month', sorted(months, reverse=True))
+            month = st.selectbox('Historical observation month', sorted(months, reverse=True), key='hist_explorer_month')
             data = api(client.historical, month)
             if data:
                 df = pd.DataFrame(data['observations'])
@@ -616,10 +616,10 @@ elif page == 'Historical explorer':
                 centroids = county_centroids()
                 plotted = [_map_row(record, centroids) for record in df.to_dict('records')]
                 plotted = [row for row in plotted if row is not None]
-                name_all = st.toggle('Label every county', value=True, help='Off shows fewer names on the map; every name stays available on hover.')
+                name_all = st.toggle('Label every county', value=True, key='hist_label_all', help='Off shows fewer names on the map; every name stays available on hover.')
                 fig = county_map(plotted, band_key='band', height=600, label_all=name_all) if plotted else None
                 if fig is not None:
-                    st.plotly_chart(fig, width='stretch')
+                    st.plotly_chart(fig, width='stretch', key=f'hist_map_{month}_{name_all}')
                     legend_scores()
                     st.caption(map_caption(fig) + ' Dot colour is the score band; the dot marks the county centre, not a station.')
                 else:
@@ -629,29 +629,35 @@ elif page == 'Historical explorer':
                 st.markdown('#### Counties by score band')
                 bands = px.bar(counts, x='Score band', y='Counties', color='Score band', color_discrete_map=BAND_COLORS)
                 bands.update_layout(height=260, showlegend=False, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-                st.plotly_chart(bands, width='stretch')
+                st.plotly_chart(bands, width='stretch', key=f'hist_bands_{month}')
                 st.caption('Bands are descriptive groupings of model scores, not official risk or warning categories.')
-                region = st.selectbox('Filter table by region', ['All regions'] + sorted(df['region'].dropna().unique().tolist()))
+                region = st.selectbox('Filter table by region', ['All regions'] + sorted(df['region'].dropna().unique().tolist()), key='hist_region_filter')
                 display = df if region == 'All regions' else df[df['region'] == region]
                 st.dataframe(display.sort_values('score', ascending=False).rename(columns={'county': 'County', 'region': 'Region', 'score': 'Score / 100', 'band': 'Score band'}), hide_index=True, width='stretch')
                 st.caption(f"Historical data · {month} · Model: {data['model_used']}. Scores reflect a research proxy, not verified losses.")
                 st.markdown('#### Compare counties')
-                chosen = st.multiselect('Choose counties to compare', sorted(df['county'].tolist()), max_selections=10, placeholder='Select up to ten counties')
+                chosen = st.multiselect('Choose counties to compare', sorted(df['county'].tolist()), max_selections=10, placeholder='Select up to ten counties', key='hist_compare_counties')
                 if chosen:
                     subset = df[df['county'].isin(chosen)].sort_values('score')
                     comparison = px.bar(subset, x='score', y='county', orientation='h', color='score', color_continuous_scale=['#aacb91', '#d8b77a', '#ac6547'], range_color=(0, 100), labels={'score': 'Model score / 100', 'county': 'County'})
                     comparison.update_layout(height=max(230, len(chosen) * 38 + 100), margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', showlegend=False)
-                    st.plotly_chart(comparison, width='stretch')
+                    st.plotly_chart(comparison, width='stretch', key=f'hist_compare_{month}_{"_".join(chosen)}')
                 st.markdown('#### County history')
-                trend_county = st.selectbox('County for the historical trend and explanation', sorted(df['county'].tolist()))
+                trend_county = st.selectbox('County for the historical trend and explanation', sorted(df['county'].tolist()), key='hist_trend_county')
                 if trend_county:
+                    detail = api(client.historical_detail, trend_county, month)
+                    if detail:
+                        m1, m2, m3 = st.columns(3)
+                        m1.metric(f'{trend_county} score', f"{detail['score']} / 100")
+                        m2.metric('Score band', detail['band'])
+                        m3.metric('Observation month', detail['period'])
                     trend = api(client.historical_trends, trend_county, month)
                     if trend:
                         series = pd.DataFrame(trend['observations'])
                         line = px.line(series, x='period', y='score', markers=True, labels={'period': 'Observation month', 'score': 'Model score / 100'})
                         line.update_traces(line_color='#39744a')
                         line.update_layout(height=280, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', yaxis_range=[0, 100])
-                        st.plotly_chart(line, width='stretch')
+                        st.plotly_chart(line, width='stretch', key=f'hist_trend_score_{trend_county}_{month}')
                         st.caption('Up to 12 historical observations ending in the selected month. Scores are recomputed by the backend from the stored feature rows.')
                         rain_tab, vegetation_tab, moisture_tab = st.tabs(['Rainfall', 'Vegetation', 'Soil moisture'])
                         for tab, col, title, color in [(rain_tab, 'rainfall_mm', 'Rainfall (mm)', '#39744a'), (vegetation_tab, 'ndvi_lag1', 'Previous-month NDVI', '#78a159'), (moisture_tab, 'soil_moisture', 'Soil moisture (m³/m³)', '#4a8a9b')]:
@@ -659,45 +665,96 @@ elif page == 'Historical explorer':
                                 chart = px.line(series, x='period', y=col, markers=True, labels={'period': 'Observation month', col: title})
                                 chart.update_traces(line_color=color)
                                 chart.update_layout(height=250, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-                                st.plotly_chart(chart, width='stretch', key='history_' + col)
-                        if trend_county:
-                            detail = api(client.historical_detail, trend_county, month)
-                            if detail:
-                                st.markdown('#### What influenced this county score?')
-                                show_shap(detail.get('explanation'), 'historical_shap')
-                                st.caption('The following actions may send historical model evidence to the configured AI provider. No document content is included.')
-                                x, y = st.columns(2)
-                                if x.button('Ask Gria to analyze this county'):
-                                    with st.spinner('Analyzing county evidence…'):
-                                        analyzed = api(client.analyze_history, trend_county, month)
-                                    if analyzed:
-                                        st.session_state.history_analysis = {'key': (trend_county, month), 'analysis': analyzed['analysis']}
-                                if st.button('Save this county assessment to history'):
-                                    history_key, created_now = _ensure_history_key()
-                                    if history_key and api(client.save_historical_history, history_key, trend_county, month):
-                                        st.success('Historical county assessment saved for up to 90 days. View it in **History**.')
-                                        if created_now:
-                                            st.code(history_key)
-                                            st.download_button(
-                                                'Download my private history key',
-                                                history_key,
-                                                file_name='agrishield-private-history-key.txt',
-                                                mime='text/plain',
-                                                key='download_hist_explorer_key',
-                                            )
-                                if y.button('Prepare county PDF with Gria'):
-                                    with st.spinner('Preparing the county report…'):
-                                        report = api(client.historical_report, trend_county, month)
-                                    if report:
-                                        st.session_state.historical_pdf, snapshot = report
-                                        st.session_state.historical_snapshot = snapshot
-                                        st.session_state.historical_pdf_key = (trend_county, month)
-                                        st.session_state.setdefault('saved_reports', []).append({**snapshot, 'county': trend_county, 'period': month})
-                                analysis = st.session_state.get('history_analysis')
-                                if analysis and analysis['key'] == (trend_county, month):
-                                    show_analysis(analysis['analysis'])
-                                if st.session_state.get('historical_pdf_key') == (trend_county, month):
-                                    st.download_button('Download county PDF', st.session_state.historical_pdf, file_name='agrishield-county-report.pdf', mime='application/pdf')
+                                st.plotly_chart(chart, width='stretch', key=f'history_{col}_{trend_county}_{month}')
+                    if detail:
+                        st.markdown('#### What influenced this county score?')
+                        show_shap(detail.get('explanation'), f'historical_shap_{trend_county}_{month}')
+                        st.caption('Gria actions may send historical model evidence to the configured OpenRouter AI model. No personal or document content is included.')
+                        include_gria_hist_save = st.checkbox(
+                            'Include Gria analysis when saving to history',
+                            value=False,
+                            key='include_gria_hist_explorer',
+                            help='Saves Gria’s explanation inside the 90-day History snapshot and History PDF.',
+                        )
+                        col_ai, col_pdf, col_save = st.columns(3)
+                        if col_ai.button('Ask Gria to analyze this county', key='hist_analyze_btn', width='stretch'):
+                            with st.spinner(f'Asking Gria to analyze {trend_county} ({month})…'):
+                                analyzed = api(client.analyze_history, trend_county, month)
+                            if analyzed:
+                                st.session_state.history_analysis = {'key': (trend_county, month), 'analysis': analyzed['analysis']}
+                        if col_pdf.button('Prepare county PDF with Gria', key='hist_pdf_btn', width='stretch'):
+                            with st.spinner(f'Generating Gria analysis & county PDF for {trend_county}…'):
+                                report = api(client.historical_report, trend_county, month)
+                            if report:
+                                st.session_state.historical_pdf, snapshot = report
+                                st.session_state.historical_snapshot = snapshot
+                                st.session_state.historical_pdf_key = (trend_county, month)
+                                st.session_state.setdefault('saved_reports', []).append({**snapshot, 'county': trend_county, 'period': month})
+                        if col_save.button('Save this county assessment to history', key='hist_save_btn', width='stretch'):
+                            history_key, created_now = _ensure_history_key()
+                            if history_key:
+                                spin = 'Generating Gria analysis and saving to history…' if include_gria_hist_save else 'Saving county assessment to private history…'
+                                with st.spinner(spin):
+                                    saved_resp = api(
+                                        client.save_historical_history,
+                                        history_key,
+                                        trend_county,
+                                        month,
+                                        include_gria=include_gria_hist_save,
+                                    )
+                                if saved_resp:
+                                    st.session_state.hist_explorer_saved_notice = {
+                                        'key': (trend_county, month),
+                                        'id': saved_resp['id'],
+                                        'created_now': created_now,
+                                        'history_key': history_key,
+                                        'has_analysis': bool(saved_resp.get('has_analysis')),
+                                    }
+
+                        hist_notice = st.session_state.get('hist_explorer_saved_notice')
+                        if hist_notice and hist_notice['key'] == (trend_county, month):
+                            extra = ' (including Gria analysis)' if hist_notice.get('has_analysis') else ''
+                            st.success(f"Historical assessment for **{trend_county} ({month})** saved to private history{extra} for up to 90 days. View it in **History**.")
+                            if hist_notice.get('created_now'):
+                                st.caption('A new private history key was created automatically — copy or download it safely:')
+                                st.code(hist_notice['history_key'])
+                                st.download_button(
+                                    'Download my private history key',
+                                    hist_notice['history_key'],
+                                    file_name='agrishield-private-history-key.txt',
+                                    mime='text/plain',
+                                    key='download_hist_explorer_key',
+                                )
+
+                        analysis = st.session_state.get('history_analysis')
+                        if analysis and analysis['key'] == (trend_county, month):
+                            show_analysis(analysis['analysis'])
+
+                        if st.session_state.get('historical_pdf_key') == (trend_county, month):
+                            st.success(f"County PDF report for **{trend_county} ({month})** is ready.")
+                            pdf_a, pdf_b = st.columns(2)
+                            pdf_a.download_button(
+                                'Download county PDF',
+                                st.session_state.historical_pdf,
+                                file_name=_pdf_filename('county', trend_county, month),
+                                mime='application/pdf',
+                                key=f'download_county_pdf_{trend_county}_{month}',
+                            )
+                            if pdf_b.button('Delete county report', key=f'delete_county_pdf_{trend_county}_{month}'):
+                                snap = st.session_state.get('historical_snapshot')
+                                if snap and api(client.delete_report, snap):
+                                    st.session_state.historical_pdf_key = None
+                                    st.session_state.saved_reports = [
+                                        item for item in st.session_state.get('saved_reports', []) if item['id'] != snap['id']
+                                    ]
+                                    st.success('Saved county report deleted. Any PDF already downloaded stays on your device.')
+                        with st.expander(f'See model inputs for {trend_county} ({month})'):
+                            st.dataframe(
+                                pd.DataFrame([{'Input': k, 'Value': v} for k, v in detail['features'].items()]),
+                                hide_index=True,
+                                width='stretch',
+                            )
+                    if trend:
                         with st.expander('See historical weather and vegetation inputs'):
                             st.dataframe(series.rename(columns={'period': 'Month', 'score': 'Score / 100', 'rainfall_mm': 'Rainfall (mm)', 'ndvi_lag1': 'Previous month NDVI', 'soil_moisture': 'Soil moisture (m³/m³)'}), hide_index=True, width='stretch')
 
@@ -823,7 +880,10 @@ elif page == 'History':
                     st.info('No saved Gria conversations yet. Use **Save to private history** in Ask Gria to archive a conversation.')
                 else:
                     chat_choices = {
-                        c['id']: f"{c['county']} · {c['period']} · {c['turns']} messages · saved {c['created_at'][:10]}"
+                        c['id']: (
+                            f"{c.get('county_name') or 'Kenya'} · {c.get('month') or 'n/a'} · "
+                            f"{c.get('message_count', 0)} messages · saved {str(c.get('created_at', ''))[:10]}"
+                        )
                         for c in chats
                     }
                     selected_chat = st.selectbox(
@@ -833,7 +893,10 @@ elif page == 'History':
                     )
                     loaded_chat = api(client.get_gria_chat, st.session_state.history_key, selected_chat)
                     if loaded_chat:
-                        st.caption(f"{loaded_chat['county_name']} County · {loaded_chat['period']} · saved {loaded_chat.get('created_at', '')}")
+                        chat_county = loaded_chat.get('county_name') or 'Kenya'
+                        chat_month = loaded_chat.get('month') or 'n/a'
+                        chat_saved = loaded_chat.get('saved_at') or loaded_chat.get('created_at') or ''
+                        st.caption(f"{chat_county} County · {chat_month} · saved {chat_saved}")
                         for msg in loaded_chat.get('messages', []):
                             speaker = 'You' if msg.get('role') == 'user' else 'Gria'
                             st.markdown(f"**{speaker}:** {msg.get('content', '')}")
