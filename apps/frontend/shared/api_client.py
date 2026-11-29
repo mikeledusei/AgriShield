@@ -4,6 +4,7 @@ The base URL is validated once, at construction: a misconfigured deployment shou
 fail loudly at startup rather than after the first click with a confusing
 "connection refused" against a localhost default.
 """
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -92,16 +93,18 @@ class AgriShieldClient:
     def __init__(self, base_url: str | None = None, token: str | None = None):
         self.base_url = _resolve_base_url(base_url)
         self.token = token or os.getenv("AGRISHIELD_API_TOKEN")
-        raw_timeout = (os.getenv("AGRISHIELD_API_TIMEOUT", "30") or "30").strip()
-        # allow "30 # seconds" comments that slipped through env
+        raw_timeout = (os.getenv("AGRISHIELD_API_TIMEOUT", "90") or "90").strip()
+        # allow "90 # seconds" comments that slipped through env
         if "#" in raw_timeout:
-            raw_timeout = raw_timeout.split("#", 1)[0].strip() or "30"
+            raw_timeout = raw_timeout.split("#", 1)[0].strip() or "90"
         if not raw_timeout:
-            raw_timeout = "30"
+            raw_timeout = "90"
         try:
             self.timeout = float(raw_timeout)
         except ValueError:
             raise ConfigurationError("AGRISHIELD_API_TIMEOUT must be a number of seconds.") from None
+        if not math.isfinite(self.timeout) or self.timeout <= 0:
+            raise ConfigurationError("AGRISHIELD_API_TIMEOUT must be a positive number of seconds.")
 
     def _request(self, method: str, path: str, *, binary: bool = False, **kwargs: Any):
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}

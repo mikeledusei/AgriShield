@@ -1,6 +1,7 @@
 """AgriShield's API-only Streamlit interface."""
 import base64
 import csv
+import html
 import io
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import plotly.express as px
 import streamlit as st
 from shared.api_client import APIError, ConfigurationError, get_client
 from shared.county_map import county_map, legend_scores, map_caption
-from shared.map_data import county_centroids
+from shared.map_data import county_centroids, normalize_county_name
 from shared.scales import BAND_COLORS, BAND_ORDER
 
 st.set_page_config(page_title="AgriShield | Agricultural intelligence", page_icon="🌿", layout="wide", initial_sidebar_state="expanded")
@@ -21,8 +22,13 @@ except ConfigurationError as exc:  # fail visibly, not on the first click
     st.stop()
 
 
+@st.cache_data(show_spinner=False)
+def _hero_image_base64() -> str:
+    return base64.b64encode((ASSETS / "agrishield-landscape.jpg").read_bytes()).decode()
+
+
 def inject_style():
-    image = base64.b64encode((ASSETS / "agrishield-landscape.jpg").read_bytes()).decode()
+    image = _hero_image_base64()
     st.markdown(f'''<style>
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap');
     .stApp {{background:#f6f8f3;color:#203b2a;font-family:'DM Sans',sans-serif;}}
@@ -59,10 +65,11 @@ def inject_style():
 
 def _map_row(record, centroids):
     """Attach the county centroid to a result row, or drop it if it cannot be placed."""
-    point = centroids.get(record.get('county'))
+    county = normalize_county_name(record.get('county'))
+    point = centroids.get(county)
     if point is None:
         return None
-    return {**record, **point}
+    return {**record, 'county': county, **point}
 
 
 def api(call, *args, **kwargs):
@@ -108,7 +115,12 @@ def show_analysis(analysis):
 
 
 def assessment_payload(result, schema):
-    return {'county_name': result['county_name'], 'period': result['period'], **{item['key']: result['features'][item['key']] for item in schema['features']}}
+    return {
+        'county_name': result['county_name'],
+        'period': result['period'],
+        'accept_extrapolation': bool(result.get('extrapolated')),
+        **{item['key']: result['features'][item['key']] for item in schema['features']},
+    }
 
 
 def remember_assessment(result):
@@ -191,10 +203,11 @@ def show_result(result):
             if st.button('Compare assessments'):
                 schema = api(client.schema)
                 if schema:
-                    keys = [item['key'] for item in schema['features']]
-                    def make_payload(item):
-                        return {'county_name': item['county_name'], 'period': item['period'], **{k: item['features'][k] for k in keys}}
-                    comparison = api(client.compare_inputs, make_payload(previous), make_payload(result))
+                    comparison = api(
+                        client.compare_inputs,
+                        assessment_payload(previous, schema),
+                        assessment_payload(result, schema),
+                    )
                     if comparison:
                         st.metric('Change in proxy score', f"{comparison['alternative']['score']} / 100", delta=f"{comparison['score_delta']:+d} points")
                         st.caption(comparison['meaning'])
@@ -370,10 +383,10 @@ elif page == 'New assessment':
             st.caption('For the normal rainfall, use this county and calendar month’s 2015–2023 average. For normal NDVI and its variation, use the county’s 2015–2023 mean and sample standard deviation. The same training sources and definitions are needed for comparable results.')
             raw_groups = {
                 'Rain, temperature & soil': [
-                    ('rainfall_mm', 'Rainfall this month (mm)', 0., 5000.),
-                    ('rain_previous_1', 'Rainfall last month (mm)', 0., 5000.),
-                    ('rain_previous_2', 'Rainfall two months ago (mm)', 0., 5000.),
-                    ('rain_normal', 'Normal rainfall for this calendar month (mm)', 0., 5000.),
+                    ('rainfall_mm', 'Rainfall this month (mm)', 0., 2000.),
+                    ('rain_previous_1', 'Rainfall last month (mm)', 0., 2000.),
+                    ('rain_previous_2', 'Rainfall two months ago (mm)', 0., 2000.),
+                    ('rain_normal', 'Normal rainfall for this calendar month (mm)', 0., 2000.),
                     ('temp_mean_c', 'Average temperature this month (°C)', -20., 60.),
                     ('soil_moisture', 'Average soil moisture this month (m³/m³)', 0., 1.),
                 ],
@@ -405,6 +418,12 @@ elif page == 'New assessment':
                                 raw_values[key] = col.number_input(label, min_value=minimum, max_value=maximum, value=None, step=1, key='raw_' + key)
                             else:
                                 raw_values[key] = col.number_input(label, min_value=minimum, max_value=maximum, value=None, step=0.01, format='%.6f', key='raw_' + key)
+                raw_accept_extrapolation = st.checkbox(
+                    'Score even if a calculated indicator is outside the model training range',
+                    value=False,
+                    key='raw_accept_extrapolation',
+                    help='The result will be labelled as an extrapolation and should not be used for decisions.',
+                )
                 raw_submitted = st.form_submit_button('Calculate and assess  →', type='primary', width='stretch')
             if raw_submitted:
                 st.session_state.assessment = None
@@ -413,7 +432,7 @@ elif page == 'New assessment':
                     st.error('Please choose a county and month and complete every measurement.')
                 else:
                     payload = {'county_name': raw_county, 'period': raw_date.strftime('%Y-%m'), **raw_values,
-                               'accept_extrapolation': False}
+                               'accept_extrapolation': raw_accept_extrapolation}
                     with st.spinner('Calculating indicators and evaluating your observations…'):
                         result = api(client.predict_measurements, payload)
                     if result:
@@ -705,31 +724,41 @@ else:
             </style>
             """, unsafe_allow_html=True)
 
-            # Gria premium header
+            # Gria header (self-contained inline SVG avatar; no third-party tracker or hardcoded model)
+            gria_status = 'AI mode' if (health and health.get('gria_available')) else 'Local summary mode'
+            safe_county = html.escape(str(county))
+            safe_month = html.escape(str(month))
             st.markdown(f"""
             <div class="gria-header">
-                <img src="https://api.dicebear.com/7.x/bottts/svg?seed=Gria&backgroundColor=b6e3f4" alt="Gria"/>
+                <div style="width:44px;height:44px;border-radius:50%;background:rgba(184,220,156,0.22);border:2px solid rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19C5 11 11 5 19 5C19 13 13 19 5 19Z" fill="#b8dc9c"/><path d="M5 19L14 10" stroke="#173e2c" stroke-width="1.8" stroke-linecap="round"/></svg>
+                </div>
                 <div>
                     <h4>🌿 Gria — AgriShield AI</h4>
-                    <div style="font-size:0.85em; opacity:0.9;">Online · remembers history · {county} · {month} · {len(st.session_state.gria_messages)} messages</div>
+                    <div style="font-size:0.85em; opacity:0.9;">Online · remembers history · {safe_county} · {safe_month} · {len(st.session_state.gria_messages)} messages</div>
                 </div>
-                <div style="margin-left:auto; text-align:right; font-size:0.78em; opacity:0.85;">⚡ Mistral-large-4<br>90s timeout</div>
+                <div style="margin-left:auto; text-align:right; font-size:0.78em; opacity:0.85;">{html.escape(gria_status)}<br>{int(client.timeout)}s timeout</div>
             </div>
             """, unsafe_allow_html=True)
 
-            # Quick chips — tap to ask
+            # Quick chips — tap to submit immediately through the normal chat handler
             chip_cols = st.columns(4)
             chips = ["Explain this score 🧠", "What should I do? 🌱", "Compare counties 📊", "Who built you? 👨‍💻"]
             for idx, label in enumerate(chips):
                 if chip_cols[idx].button(label, key=f"gria_chip_{idx}", use_container_width=True):
-                    st.session_state.gria_messages.append({"role": "user", "content": label, "county": county, "month": month})
-                    st.rerun()
+                    st.session_state.gria_pending_prompt = label
 
-            # Render history as bubbles with proper HTML
+            # Render history as bubbles with escaped metadata
             for m in st.session_state.gria_messages:
-                with st.chat_message(m['role'], avatar="🧑‍🌾" if m['role']=="user" else "🌿"):
+                with st.chat_message(m['role'], avatar="🧑‍🌾" if m['role'] == "user" else "🌿"):
                     if m.get('county'):
-                        st.markdown(f"<div class='gria-meta'><span class='dot'></span>{m.get('county')} · {m.get('month')} · {m.get('mode','ai') if m['role']=='assistant' else 'you'}</div>", unsafe_allow_html=True)
+                        meta_county = html.escape(str(m.get('county') or ''))
+                        meta_month = html.escape(str(m.get('month') or ''))
+                        meta_role = html.escape(str(m.get('mode', 'ai') if m['role'] == 'assistant' else 'you'))
+                        st.markdown(
+                            f"<div class='gria-meta'><span class='dot'></span>{meta_county} · {meta_month} · {meta_role}</div>",
+                            unsafe_allow_html=True,
+                        )
                     st.markdown(m['content'])
 
             # One-shot document toggle above input
@@ -737,23 +766,31 @@ else:
             if st.session_state.get('document'):
                 use_document = st.checkbox('📎 Share reviewed document with next message (one-shot)', value=False, key='gria_share_doc')
 
-            # Premium chat input
-            if prompt := st.chat_input('Ask Gria — e.g. What does Busia 2025-12 score mean? Try "Who created AgriShield?"', max_chars=4000):
+            # Chat input (or pending quick-reply chip)
+            typed_prompt = st.chat_input('Ask Gria — e.g. What does Busia 2025-12 score mean? Try "Who created AgriShield?"', max_chars=4000)
+            prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
+            if prompt:
                 st.session_state.gria_messages.append({"role": "user", "content": prompt, "county": county, "month": month})
                 with st.chat_message('user', avatar="🧑‍🌾"):
-                    st.markdown(f"<div class='gria-meta'>{county} · {month} · you</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='gria-meta'>{safe_county} · {safe_month} · you</div>", unsafe_allow_html=True)
                     st.markdown(prompt)
                 history_for_api = [{"role": h["role"], "content": h["content"]} for h in st.session_state.gria_messages[:-1]][-20:]
                 with st.chat_message('assistant', avatar="🌿"):
                     with st.spinner('Gria is typing…'):
-                        resp = api(client.chat, prompt, county, month,
-                                   st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
-                                   st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
-                                   history=history_for_api if history_for_api else None)
+                        resp = api(
+                            client.chat,
+                            prompt,
+                            county,
+                            month,
+                            st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
+                            st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
+                            history=history_for_api if history_for_api else None,
+                        )
                     if resp:
-                        st.markdown(f"<div class='gria-meta'><span class='dot'></span>{county} · {month} · {resp.get('mode','ai')}</div>", unsafe_allow_html=True)
+                        safe_mode = html.escape(str(resp.get('mode', 'ai')))
+                        st.markdown(f"<div class='gria-meta'><span class='dot'></span>{safe_county} · {safe_month} · {safe_mode}</div>", unsafe_allow_html=True)
                         st.markdown(resp['reply'])
-                        st.caption('🤖 AI-generated — verify with local extension officer' if resp.get('mode')=='ai' else '📋 Summary mode — factual backend, not AI')
+                        st.caption('🤖 AI-generated — verify with local extension officer' if resp.get('mode') == 'ai' else '📋 Summary mode — factual backend, not AI')
                         st.session_state.gria_messages.append({"role": "assistant", "content": resp['reply'], "county": county, "month": month, "mode": resp.get('mode')})
                         if use_document:
                             st.session_state.document = None

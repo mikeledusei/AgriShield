@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from shared.map_data import load_geojson
+from shared.map_data import load_geojson, normalize_county_name
 from shared.scales import BAND_COLORS, BAND_ORDER
 
 # Colours for a value scale that is not a score band (reported yields, weather).
@@ -259,7 +259,8 @@ def county_map(
             showlegend=False,
         ))
 
-    missing = [name for name in _geo_names(geo) if name not in {row['county'] for row in plotted}]
+    plotted_names = {normalize_county_name(row.get('county')) for row in plotted}
+    missing = [name for name in _geo_names(geo) if normalize_county_name(name) not in plotted_names]
 
     if plotted:
         names = [row['county'] for row in plotted]

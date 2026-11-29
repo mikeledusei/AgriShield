@@ -116,6 +116,7 @@ def test_dashboard_pages_render_with_backend_contract(api, example):
             self.ok = response.is_success
             self.status_code = response.status_code
             self.content = response.content
+            self.headers = response.headers
         def json(self):
             return self.response.json()
 
@@ -227,7 +228,8 @@ def test_explanation_reconstructs_the_model_output(api, example):
     explanation = result['explanation']
     assert explanation is not None
     raw = explanation['baseline_log_odds'] + sum(item['contribution'] for item in explanation['values'])
-    assert 1 / (1 + math.exp(-raw)) == pytest.approx(result['model_probability'], abs=1e-8)
+    # XGBoost computes pred_contribs in float32 (~1e-7 rounding error).
+    assert 1 / (1 + math.exp(-raw)) == pytest.approx(result['model_probability'], abs=1e-6)
 
 
 def test_readiness_reports_an_unreachable_database(api):
@@ -349,7 +351,7 @@ def test_historical_detail_matches_map_and_shap(api):
     assert detail['score'] == next(x['score'] for x in data['observations'] if x['county'] == 'Nakuru')
     assert detail['period'] == month and detail['explanation']
     log_odds = detail['explanation']['baseline_log_odds'] + sum(x['contribution'] for x in detail['explanation']['values'])
-    assert 1 / (1 + math.exp(-log_odds)) == pytest.approx(detail['model_probability'], abs=1e-8)
+    assert 1 / (1 + math.exp(-log_odds)) == pytest.approx(detail['model_probability'], abs=1e-6)
     assert api.get('/api/v1/predictions/historical-detail', params={'county_name': 'Nakuru', 'month': '2099-01'}).status_code == 404
 
 
@@ -695,3 +697,74 @@ def test_frontend_dotenv_absent_is_not_an_error(tmp_path, monkeypatch):
     monkeypatch.delenv("BACKEND_URL", raising=False)
     api_client._load_env_file()  # must not raise
     assert api_client.get_client().base_url == "http://127.0.0.1:8000/api/v1"
+
+
+def test_all_47_county_centroids_match_backend_and_lie_inside_polygons():
+    """All 47 backend counties must map to centroids strictly inside their polygon bounds."""
+    from seed_counties import COUNTY_METADATA
+    from shared import county_map as county_map_module
+    from shared.map_data import _polygons, county_centroids, load_geojson, normalize_county_name
+
+    centroids = county_centroids.__wrapped__()
+    geo = load_geojson.__wrapped__()
+    assert set(centroids) == set(COUNTY_METADATA)
+    assert {"Elgeyo Marakwet", "Taita Taveta", "Tharaka Nithi"} <= set(centroids)
+
+    for feature in geo["features"]:
+        name = normalize_county_name(feature["properties"]["county"])
+        point = centroids[name]
+        pts = [pt for poly in _polygons(feature["geometry"]) for ring in poly for pt in ring]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        assert min(xs) <= point["longitude"] <= max(xs), f"{name} longitude outside polygon bbox"
+        assert min(ys) <= point["latitude"] <= max(ys), f"{name} latitude outside polygon bbox"
+
+    # Passing all 47 canonical backend counties must produce zero 'Not scored' entries.
+    rows = [{"county": name, **pt, "band": "Moderate"} for name, pt in sorted(centroids.items())]
+    fig = county_map_module.county_map(rows, band_key="band")
+    assert not any("Not scored" in (getattr(trace, "name", "") or "") for trace in fig.data)
+
+
+def test_api_client_timeout_defaults_to_90_and_rejects_non_positive(monkeypatch):
+    from shared import api_client
+
+    monkeypatch.delenv("AGRISHIELD_API_TIMEOUT", raising=False)
+    assert api_client.AgriShieldClient(base_url="http://127.0.0.1:8000/api/v1").timeout == 90.0
+
+    for bad in ("0", "-10", "nan", "inf"):
+        monkeypatch.setenv("AGRISHIELD_API_TIMEOUT", bad)
+        with pytest.raises(api_client.ConfigurationError):
+            api_client.AgriShieldClient(base_url="http://127.0.0.1:8000/api/v1")
+
+
+def test_gria_quick_chip_triggers_backend_reply(api):
+    """Tapping a Gria quick-reply chip must call the backend and render an assistant reply."""
+    from agents import gria_agent
+    from streamlit.testing.v1 import AppTest
+
+    class ResponseAdapter:
+        def __init__(self, response):
+            self.response = response
+            self.ok = response.is_success
+            self.status_code = response.status_code
+            self.content = response.content
+            self.headers = response.headers
+
+        def json(self):
+            return self.response.json()
+
+    def bridge(method, url, **kwargs):
+        kwargs.pop("timeout", None)
+        return ResponseAdapter(api.request(method, "/api/v1" + url.split("/api/v1", 1)[1], **kwargs))
+
+    with patch("shared.api_client.requests.request", side_effect=bridge), patch.object(gria_agent, "agent_executor", None):
+        dashboard = AppTest.from_file(str(ROOT / "apps/frontend/streamlit_app.py"), default_timeout=60).run()
+        dashboard.radio[0].set_value("Ask Gria").run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        chip = next(b for b in dashboard.button if "Who built you?" in b.label)
+        chip.click().run(timeout=60)
+        assert not dashboard.exception, [x.value for x in dashboard.exception]
+        msgs = dashboard.session_state["gria_messages"]
+        assert len(msgs) == 2
+        assert msgs[0]["role"] == "user"
+        assert msgs[1]["role"] == "assistant"
+        assert "Edusei Mikel Lisamba" in msgs[1]["content"]
