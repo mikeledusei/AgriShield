@@ -127,13 +127,6 @@ class PredictionEngine:
                 logger.warning(f"Failed to read feature_columns.json: {exc}")
                 self.feature_cols = []
 
-        scaler_path = ARTIFACT_DIR / "scaler.joblib"
-        if scaler_path.exists():
-            try:
-                self.scaler = joblib.load(scaler_path)
-            except Exception as exc:
-                logger.warning(f"Failed to load scaler.joblib: {exc}")
-
         model_path = settings.MODEL_PATH
         if model_path.exists() and self.feature_cols:
             try:
@@ -288,18 +281,15 @@ class PredictionEngine:
         base_val = 0.0
 
         try:
-            booster = None
             if hasattr(self.model, "get_booster"):
-                try:
-                    booster = self.model.get_booster()
-                except Exception:
-                    booster = None
-            elif hasattr(self.model, "booster_"):
-                booster = self.model.booster_
-            if booster is not None:
+                booster = self.model.get_booster()
                 import xgboost as xgb
                 dmat = xgb.DMatrix(x, enable_categorical=False)
                 contrib = booster.predict(dmat, pred_contribs=True)[0]
+                shap_vals = np.asarray(contrib[:-1], dtype=float)
+                base_val = float(contrib[-1])
+            elif hasattr(self.model, "booster_"):
+                contrib = self.model.booster_.predict(x, pred_contrib=True)[0]
                 shap_vals = np.asarray(contrib[:-1], dtype=float)
                 base_val = float(contrib[-1])
             else:

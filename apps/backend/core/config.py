@@ -98,7 +98,9 @@ class Settings(BaseSettings):
 
     @property
     def log_level(self) -> int:
-        return logging.getLevelName(self.LOG_LEVEL.strip().upper()) if self.LOG_LEVEL.strip() else logging.INFO
+        name = self.LOG_LEVEL.strip().upper()
+        level = logging.getLevelName(name) if name else logging.INFO
+        return level if isinstance(level, int) else logging.INFO
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":

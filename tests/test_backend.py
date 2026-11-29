@@ -506,3 +506,101 @@ def test_gria_conversations_are_isolated_from_assessment_history(api, example):
     finally:
         db.close()
     assert api.get(f"/api/v1/gria/conversations/{chat_id}", headers={"X-History-Key": key}).status_code == 404
+
+
+def test_from_measurements_honors_accept_extrapolation(api):
+    """Out-of-range raw measurements must fail closed by default and succeed when opted in."""
+    base = {
+        "county_name": "Nakuru",
+        "period": "2024-05",
+        "rainfall_mm": 1200.0,
+        "rain_previous_1": 1200.0,
+        "rain_previous_2": 1200.0,
+        "rain_normal": 80.0,
+        "temp_mean_c": 22.0,
+        "soil_moisture": 0.25,
+        "ndvi_lag1": 0.45,
+        "ndvi_lag2": 0.46,
+        "ndvi_lag3": 0.47,
+        "ndvi_historical_mean": 0.50,
+        "ndvi_historical_std": 0.08,
+        "total_households": 10000,
+        "farming_households": 6000,
+        "crop_households": 4000,
+        "livestock_households": 3000,
+        "irrigation_households": 500,
+    }
+    rejected = api.post("/api/v1/predictions/from-measurements", json={**base, "accept_extrapolation": False})
+    assert rejected.status_code == 422
+
+    accepted = api.post("/api/v1/predictions/from-measurements", json={**base, "accept_extrapolation": True})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["extrapolated"] is True
+    assert accepted.json()["training_range_warnings"]
+
+
+def test_live_weather_does_not_cool_down_on_fresh_container_uptime(monkeypatch):
+    """A freshly started container with monotonic clock < 30s must not falsely report backoff."""
+    from routers import live
+
+    live.reset_cache()
+    monkeypatch.setattr(live.time, "monotonic", lambda: 5.0)
+    assert live._cooling_down() is False
+
+
+def test_request_id_sanitization_and_cors_preflight_order(api):
+    """RequestContextMiddleware must run outside CORS and strip unsafe header characters."""
+    preflight = api.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "http://localhost:8501",
+            "Access-Control-Request-Method": "GET",
+            "X-Request-ID": "req_123 bad;chars\tmore",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("X-Request-ID") == "req_123badcharsmore"
+
+
+def test_invalid_log_level_falls_back_to_info():
+    import logging
+
+    from core.config import Settings
+
+    assert Settings(LOG_LEVEL="BOGUS_LEVEL").log_level == logging.INFO
+    assert Settings(LOG_LEVEL="debug").log_level == logging.DEBUG
+
+
+def test_engine_does_not_load_unverified_scaler():
+    from services.prediction_service import get_engine
+
+    assert get_engine().scaler is None
+
+
+def test_score_vector_supports_lightgbm_booster_shap(monkeypatch):
+    """LightGBM booster_.predict(..., pred_contrib=True) must produce valid explanations."""
+    import numpy as np
+    from routers.manual_predictions import score_vector
+    from services.prediction_service import get_engine
+
+    engine = get_engine()
+    n_features = len(engine.feature_cols)
+
+    class FakeLGBMBooster:
+        def predict(self, frame, pred_contrib=False):
+            assert pred_contrib is True
+            assert list(frame.columns) == engine.feature_cols
+            return np.array([[0.05] * n_features + [-0.2]])
+
+    class FakeLGBM:
+        booster_ = FakeLGBMBooster()
+
+        def predict_proba(self, frame):
+            return np.array([[0.35, 0.65]])
+
+    monkeypatch.setattr(engine, "model", FakeLGBM())
+    vec = {col: 0.2 for col in engine.feature_cols}
+    result = score_vector("Nakuru", "2024-05", vec)
+    assert result["explanation"] is not None
+    assert result["explanation"]["baseline_log_odds"] == pytest.approx(-0.2)
+    assert len(result["explanation"]["values"]) == n_features

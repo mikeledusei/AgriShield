@@ -23,7 +23,7 @@ FAILURE_BACKOFF_SECONDS = 30
 _lock = Lock()
 _cache = None
 _cached_at = 0.0
-_failed_at = 0.0
+_failed_at: float | None = None
 
 
 def _retrieve_weather():
@@ -68,7 +68,7 @@ def reset_cache() -> None:
     with _lock:
         _cache = None
         _cached_at = 0.0
-        _failed_at = 0.0
+        _failed_at = None
 
 
 def _fresh_cached() -> dict | None:
@@ -83,7 +83,7 @@ def _fresh_cached() -> dict | None:
 
 def _cooling_down() -> bool:
     with _lock:
-        return time.monotonic() - _failed_at < FAILURE_BACKOFF_SECONDS
+        return _failed_at is not None and time.monotonic() - _failed_at < FAILURE_BACKOFF_SECONDS
 
 
 @router.get('/weather')
