@@ -253,6 +253,7 @@ data_pipeline/outputs/**
 # allowlisted maize workbook, because the last matching pattern wins.
 docs/presentation/*.pptx
 *.pptx
+!presentation/downloads/*.pptx
 
 # Research model binaries are release assets, not tracked files. The champion artifact
 # and its scaler are the exception: the API loads them at runtime and the image copies
