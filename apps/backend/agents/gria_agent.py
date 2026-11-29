@@ -1,5 +1,6 @@
 """Historical, evidence-grounded Gria assistant backed by OpenRouter free tool-calling models."""
 import json
+import re
 import time
 from threading import Lock
 
@@ -17,15 +18,23 @@ DEFAULT_OPENROUTER_CHAT_ENDPOINT = f"{DEFAULT_OPENROUTER_BASE_URL}/chat/completi
 
 #: Hard bounds so fallback retries cannot pin a FastAPI worker for minutes.
 MAX_FALLBACK_ATTEMPTS = 3
+MAX_REPORT_CANDIDATES = 5
 RATE_LIMIT_BACKOFF_SECONDS = 0.8
 CATALOG_CACHE_SECONDS = 300.0
+WORKING_MODEL_TTL_SECONDS = 600.0
 _catalog_lock = Lock()
 _catalog_cache: tuple[float, list[str]] | None = None
+_chat_catalog_cache: tuple[float, list[str]] | None = None
+_working_model_lock = Lock()
+_last_working_report_model: tuple[float, str] | None = None
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 
 #: Non-chat / safety / media classifiers that must never be picked as ReAct agents.
 _EXCLUDED_MODEL_SUBSTRINGS = (
     "guard", "moderation", "content-safety", "topic-control",
-    "embed", "whisper", "tts", "dall-e", "flux", "imagen",
+    "embed", "rerank", "decision", "whisper", "tts", "audio", "speech",
+    "dall-e", "flux", "imagen",
 )
 
 # Curated fast, lightweight, free OpenRouter models with native tool calling,
@@ -33,13 +42,26 @@ _EXCLUDED_MODEL_SUBSTRINGS = (
 # cascades across retries. `openrouter/free` sits first because OpenRouter's edge
 # router dynamically avoids congested upstream free providers while filtering for tools.
 FALLBACK_MODELS = [
-    "openrouter/free",                     # OpenRouter tool-aware free auto-router
-    "nvidia/nemotron-3.5-super-vl:free",   # 99.43% uptime, ~107 tok/s, native tools, 1M ctx
-    "nvidia/nemotron-3.5-lightning:free",  # 3B active MoE, fast lightweight agent, 1M ctx
-    "cohere/north-mini-code:free",         # 3B active MoE, ~96 tok/s, native JSON-schema tools
-    "inclusionai/ling-3.2-flash:free",     # lightweight hybrid flash, 1M ctx, native tools
-    "google/gemma-4-26b-a4b-it:free",      # 3.8B active MoE, native tools (Google AI Studio)
-    "google/gemma-4-31b-it:free",          # 30.7B dense, 262K ctx, multilingual + native tools
+    "openrouter/free",                                    # OpenRouter tool-aware free auto-router
+    "nvidia/nemotron-3-ultra-550b-a55b:free",             # high-uptime fast analytical model, 1M ctx
+    "nvidia/nemotron-3.5-lightning:free",                 # fast MoE agent, 1M ctx
+    "nvidia/nemotron-3.5-super-vl:free",                  # fast multimodal/text agent, 1M ctx
+    "recursive/flint-v1.0:free",                          # independent provider, native tools, 262K ctx
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", # fast compact agent, 256K ctx
+    "google/gemma-4-26b-a4b-it:free",                     # last-resort Google AI Studio pool
+]
+
+# Direct single-turn report/analysis models (no tool calling required), mixing
+# independent upstream providers so an outage/429 on one provider recovers immediately.
+REPORT_FALLBACK_MODELS = [
+    "openrouter/free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "baidu/ernie-5.5-flash-preview:free",                 # fast independent provider, 1M ctx
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.0:free",
+    "particle-ai/particle-1:free",                        # fast independent provider, 1M ctx
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
 ]
 
 
@@ -76,16 +98,17 @@ def _has_usable_api_key(raw: str | None) -> bool:
     return not any(lower.startswith(prefix) for prefix in (*PLACEHOLDER_PREFIXES, "sk-or-v1-your-"))
 
 
-def _is_free_tool_model_entry(item: dict | str) -> bool:
-    """Return True iff an OpenRouter catalog item is a free chat model supporting tool calls."""
+def _is_free_tool_model_entry(item: dict | str, *, require_tools: bool = True) -> bool:
+    """Return True iff an OpenRouter catalog item is a free chat model (optionally supporting tools)."""
     if isinstance(item, str):
         return _is_agentic_model(item)
     mid = str(item.get("id") or "").strip()
     if not _is_agentic_model(mid):
         return False
-    supported = item.get("supported_parameters")
-    if isinstance(supported, list) and "tools" not in supported:
-        return False
+    if require_tools:
+        supported = item.get("supported_parameters")
+        if isinstance(supported, list) and "tools" not in supported:
+            return False
     return True
 
 
@@ -101,21 +124,23 @@ def _is_agentic_model(mid: str) -> bool:
     return True
 
 
-# ── Live discovery: ask OpenRouter which free tool-calling models are active right now ──
-def _fetch_available_models() -> list[str]:
-    """Query OpenRouter catalog for active free tool-calling models (TTL-cached)."""
-    global _catalog_cache
+# ── Live discovery: ask OpenRouter which free models are active right now ──
+def _fetch_available_models(*, require_tools: bool = True) -> list[str]:
+    """Query OpenRouter catalog for active free chat models (TTL-cached)."""
+    global _catalog_cache, _chat_catalog_cache
     now = time.monotonic()
     with _catalog_lock:
-        if _catalog_cache is not None and now - _catalog_cache[0] < CATALOG_CACHE_SECONDS:
-            return list(_catalog_cache[1])
+        cache = _catalog_cache if require_tools else _chat_catalog_cache
+        if cache is not None and now - cache[0] < CATALOG_CACHE_SECONDS:
+            return list(cache[1])
     try:
         base = _normalize_openrouter_base_url(settings.OPENROUTER_BASE_URL)
         url = f"{base}/models"
         headers = {**_openrouter_headers(), "Authorization": f"Bearer {settings.OPENROUTER_API_KEY.strip()}"}
+        params = {"supported_parameters": "tools"} if require_tools else None
         resp = httpx.get(
             url,
-            params={"supported_parameters": "tools"},
+            params=params,
             headers=headers,
             timeout=8.0,
             follow_redirects=False,
@@ -128,24 +153,39 @@ def _fetch_available_models() -> list[str]:
         ids: list[str] = []
         if isinstance(items, list):
             for entry in items:
-                if _is_free_tool_model_entry(entry):
+                if _is_free_tool_model_entry(entry, require_tools=require_tools):
                     mid = entry["id"] if isinstance(entry, dict) else str(entry)
                     if mid not in ids:
                         ids.append(mid)
         with _catalog_lock:
-            _catalog_cache = (time.monotonic(), list(ids))
+            if require_tools:
+                _catalog_cache = (time.monotonic(), list(ids))
+            else:
+                _chat_catalog_cache = (time.monotonic(), list(ids))
         return ids
     except Exception as e:
         logging_service.warning("Gria OpenRouter catalog fetch failed: %s", e)
         return []
 
 
+def _safe_fetch_available_models(*, require_tools: bool = True) -> list[str]:
+    """Call `_fetch_available_models` while remaining compatible with 0-arg test mocks."""
+    try:
+        return _fetch_available_models(require_tools=require_tools)
+    except TypeError:
+        return _fetch_available_models()
+
+
 def _server_fallback_models(primary_model: str, limit: int = 2) -> list[str]:
     """Select up to ``limit`` distinct free tool-calling models for OpenRouter edge failover.
 
     Keeping only ``openrouter/free`` and ``:free`` slugs guarantees OpenRouter never
-    bills a paid fallback model.
+    bills a paid fallback model. For ``openrouter/free`` itself, returns an empty list
+    so the router dynamically chooses from all currently healthy free models without
+    risking a 400 from a retired static slug.
     """
+    if (primary_model or "").strip().lower() == "openrouter/free":
+        return []
     primary_prefix = (primary_model or "").split("/", 1)[0].lower()
     chosen: list[str] = []
     # Prefer candidates from a different upstream provider namespace first so an upstream
@@ -167,7 +207,7 @@ def _make_llm(
     model_name: str,
     *,
     for_fallback: bool = False,
-    max_tokens: int = 2048,
+    max_tokens: int = 8192,
     timeout: float | None = None,
     reasoning_effort: str | None = None,
 ):
@@ -176,9 +216,9 @@ def _make_llm(
     headers = _openrouter_headers()
     extra_body: dict = {"provider": {"allow_fallbacks": True}}
     if reasoning_effort:
-        extra_body["reasoning"] = {"effort": reasoning_effort}
-    # On the primary call, let OpenRouter fail over across 2 independent free models server-side
-    # in a single request so upstream 429s never waste extra client round-trips or RPM quota.
+        extra_body["reasoning"] = {"effort": reasoning_effort, "exclude": True}
+    # On concrete primary models, let OpenRouter fail over across up to 2 independent free models
+    # server-side in a single request so upstream 429s never waste extra client round-trips.
     if not for_fallback:
         edge_fallbacks = _server_fallback_models(model_name, limit=2)
         if edge_fallbacks:
@@ -197,27 +237,52 @@ def _make_llm(
     )
 
 
+def _clean_visible_text(raw: str) -> str:
+    """Strip inline `<think>...</think>` blocks emitted by some open-weight reasoning models."""
+    text = _THINK_BLOCK_RE.sub("", raw or "").strip()
+    # If a model hit max_tokens mid-<think> without closing the tag, nothing visible was produced.
+    if "<think>" in text.lower():
+        before = re.split(r"<think>", text, maxsplit=1, flags=re.IGNORECASE)[0].strip()
+        return before
+    return text
+
+
 def _extract_ai_text(msg) -> str:
     """Extract visible text from an AIMessage whether content is a string or structured block list."""
     if not isinstance(msg, AIMessage):
         return ""
     content = msg.content
     if isinstance(content, str):
-        return content.strip()
+        return _clean_visible_text(content)
     if isinstance(content, list):
         parts: list[str] = []
         for block in content:
-            if isinstance(block, str) and block.strip():
-                parts.append(block.strip())
+            if isinstance(block, str):
+                cleaned = _clean_visible_text(block)
+                if cleaned:
+                    parts.append(cleaned)
             elif isinstance(block, dict):
                 btype = str(block.get("type") or "").lower()
                 if btype in ("reasoning", "thinking"):
                     continue
                 text = block.get("text") or block.get("content")
-                if isinstance(text, str) and text.strip():
-                    parts.append(text.strip())
+                if isinstance(text, str):
+                    cleaned = _clean_visible_text(text)
+                    if cleaned:
+                        parts.append(cleaned)
         return "\n".join(parts).strip()
     return ""
+
+
+def _reply_diagnostics(msg) -> str:
+    """Return compact metadata (model, finish_reason, token usage) for empty-reply logging."""
+    meta = getattr(msg, "response_metadata", None) or {}
+    if not isinstance(meta, dict):
+        return "no_metadata"
+    model = meta.get("model_name") or meta.get("model") or "?"
+    finish = meta.get("finish_reason") or "?"
+    usage = meta.get("token_usage") or meta.get("usage") or {}
+    return f"routed_model={model} finish_reason={finish} usage={str(usage)[:160]}"
 
 
 def _create_agent(model):
@@ -333,15 +398,45 @@ def _synthesize_smart_advisory(message, county_name=None, month=None, document_c
     }
 
 
-def _build_fallback_candidates(failed_model: str) -> list[str]:
-    live_ids = _fetch_available_models()
+def _build_fallback_candidates(failed_model: str, *, require_tools: bool = True) -> list[str]:
+    live_ids = _safe_fetch_available_models(require_tools=require_tools)
     live_agentic = [m for m in live_ids if _is_agentic_model(m) and m != failed_model]
-    # Prefer curated fast lightweight free fallbacks first, then live catalog models not already listed.
+    base_list = FALLBACK_MODELS if require_tools else REPORT_FALLBACK_MODELS
+    failed_prefix = (failed_model or "").split("/", 1)[0].lower()
     merged: list[str] = []
-    for m in FALLBACK_MODELS + live_agentic:
+    # Prefer independent provider namespaces first when rotating away from a failing model.
+    pool = base_list + live_agentic
+    ordered = [
+        m for m in pool if m != failed_model and m.split("/", 1)[0].lower() != failed_prefix
+    ] + [
+        m for m in pool if m != failed_model and m.split("/", 1)[0].lower() == failed_prefix
+    ]
+    for m in ordered:
         if m not in merged and m != failed_model:
             merged.append(m)
     return merged
+
+
+def _get_working_report_model() -> str | None:
+    now = time.monotonic()
+    with _working_model_lock:
+        if _last_working_report_model is not None and now - _last_working_report_model[0] < WORKING_MODEL_TTL_SECONDS:
+            return _last_working_report_model[1]
+    return None
+
+
+def _remember_working_report_model(model_name: str) -> None:
+    with _working_model_lock:
+        global _last_working_report_model
+        _last_working_report_model = (time.monotonic(), model_name)
+
+
+def _is_param_rejection(exc: Exception) -> bool:
+    """Return True when OpenRouter rejected an optional parameter (e.g. reasoning or models)."""
+    msg_l = _error_summary(exc).lower()
+    return "400" in msg_l or "badrequest" in msg_l or (
+        "reasoning" in msg_l and ("unsupported" in msg_l or "invalid" in msg_l or "mandatory" in msg_l)
+    )
 
 
 def _error_summary(exc: Exception) -> str:
@@ -359,12 +454,18 @@ def _error_summary(exc: Exception) -> str:
     return " ".join(parts)
 
 
+def _has_visible_ai_text(response: dict | None) -> bool:
+    if not isinstance(response, dict):
+        return False
+    return any(_extract_ai_text(m) for m in reversed(response.get("messages", [])))
+
+
 def invoke_with_fallback(
     msgs: list,
     *,
     retry_keywords: tuple[str, ...] = (
-        "404", "410", "not found", "no endpoints", "end of life", "gone", "not supported",
-        "tool", "unknown model", "timeout", "timed out", "readtimeout",
+        "400", "404", "410", "not found", "no endpoints", "end of life", "gone", "not supported",
+        "tool", "unknown model", "timeout", "timed out", "readtimeout", "empty ai response",
         "429", "rate", "502", "503", "529", "overloaded", "provider returned error",
     ),
     max_fallbacks: int = MAX_FALLBACK_ATTEMPTS,
@@ -373,7 +474,10 @@ def invoke_with_fallback(
     started = time.monotonic()
     total_budget = max(float(settings.LLM_TIMEOUT_SECONDS) * 2.0, 45.0)
     try:
-        return agent_executor.invoke({"messages": msgs})
+        primary_resp = agent_executor.invoke({"messages": msgs})
+        if _has_visible_ai_text(primary_resp):
+            return primary_resp
+        raise RuntimeError("Empty AI response from primary model")
     except Exception as e:
         msg_l = str(e).lower()
         if max_fallbacks > 0 and any(k in msg_l for k in retry_keywords):
@@ -396,6 +500,10 @@ def invoke_with_fallback(
                     fb_llm = _make_llm(fb, for_fallback=True, reasoning_effort="low")
                     fb_exec = _create_agent(fb_llm)
                     resp = fb_exec.invoke({"messages": msgs})
+                    if not _has_visible_ai_text(resp):
+                        logging_service.warning("Gria OpenRouter fallback %s returned empty visible text", fb)
+                        is_rate_limit = False
+                        continue
                     logging_service.info("Gria live OpenRouter fallback %s succeeded", fb)
                     return resp
                 except Exception as fe:
@@ -405,12 +513,14 @@ def invoke_with_fallback(
         raise
 
 
-def invoke_report_explanation(prompt: str, *, max_seconds: float = 32.0) -> str | None:
-    """Fast, single-turn LLM synthesis for assessment & PDF reports (no ReAct tool loop).
+def invoke_report_explanation(prompt: str, *, max_seconds: float = 45.0) -> str | None:
+    """Fast, single-turn LLM synthesis for county analysis & PDF reports (no ReAct tool loop).
 
-    Uses ``reasoning.effort='low'`` and a generous ``max_tokens=2048`` budget so
-    reasoning-capable free models do not burn the whole token budget on hidden
-    thinking and return an empty content field.
+    Uses ``reasoning.effort='low'`` with ``exclude=True`` and ``max_tokens=8192`` so
+    reasoning-capable free models do not exhaust the output budget on hidden thinking.
+    Automatically retries without optional parameters on HTTP 400 and rotates across
+    independent free OpenRouter models (including non-tool chat models from the live
+    catalog) within ``max_seconds``.
     """
     if agent_executor is None:
         return None
@@ -425,63 +535,112 @@ def invoke_report_explanation(prompt: str, *, max_seconds: float = 32.0) -> str 
 
     started = time.monotonic()
     messages = [SystemMessage(content=REPORT_SYSTEM_PROMPT), HumanMessage(content=prompt)]
-    primary_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), max(max_seconds * 0.65, 14.0))
-    try:
-        direct_llm = _make_llm(
-            active_model,
-            max_tokens=2048,
-            timeout=primary_timeout,
-            reasoning_effort="low",
-        )
-        reply = direct_llm.invoke(messages)
-        text = _extract_ai_text(reply)
-        if text:
-            return text
-        logging_service.warning("Gria report direct call (%s) returned empty content; trying fallback", active_model)
-    except Exception as exc:
-        logging_service.warning("Gria report direct call (%s) failed: %s", active_model, _error_summary(exc))
 
-    for fb in _build_fallback_candidates(active_model)[:2]:
-        remaining = max_seconds - (time.monotonic() - started)
-        if remaining < 4.0:
+    preferred = _get_working_report_model() or active_model
+    candidates: list[str] = []
+    for cand in [preferred, active_model, *_build_fallback_candidates(preferred, require_tools=False)]:
+        if cand and cand not in candidates:
+            candidates.append(cand)
+        if len(candidates) >= MAX_REPORT_CANDIDATES:
             break
+
+    is_rate_limit = False
+    for idx, model_id in enumerate(candidates):
+        remaining = max_seconds - (time.monotonic() - started)
+        if idx > 0 and remaining < 4.0:
+            logging_service.warning("Gria report explanation budget (%.0fs) exhausted after %d attempts", max_seconds, idx)
+            break
+        if is_rate_limit and RATE_LIMIT_BACKOFF_SECONDS > 0:
+            time.sleep(min(RATE_LIMIT_BACKOFF_SECONDS, 0.5))
+        per_call_cap = 22.0 if idx == 0 else 18.0
+        call_timeout = min(float(settings.LLM_TIMEOUT_SECONDS), max(min(remaining, per_call_cap), 6.0))
         try:
-            fb_llm = _make_llm(
-                fb,
-                for_fallback=True,
-                max_tokens=2048,
-                timeout=min(remaining, 14.0),
+            direct_llm = _make_llm(
+                model_id,
+                for_fallback=(idx > 0),
+                max_tokens=8192,
+                timeout=call_timeout,
                 reasoning_effort="low",
             )
-            reply = fb_llm.invoke(messages)
+            reply = direct_llm.invoke(messages)
             text = _extract_ai_text(reply)
             if text:
-                logging_service.info("Gria report direct fallback %s succeeded", fb)
+                _remember_working_report_model(model_id)
+                if idx > 0:
+                    logging_service.info("Gria report direct fallback %s succeeded (attempt %d)", model_id, idx + 1)
                 return text
-        except Exception as fe:
-            logging_service.warning("Gria report fallback %s failed: %s", fb, _error_summary(fe))
+            logging_service.warning(
+                "Gria report call (%s) returned empty visible content (%s); trying next candidate",
+                model_id, _reply_diagnostics(reply),
+            )
+            is_rate_limit = False
+        except Exception as exc:
+            summary = _error_summary(exc)
+            logging_service.warning("Gria report call (%s) failed: %s", model_id, summary)
+            # If the provider rejected optional reasoning/models fields with 400, retry once cleanly.
+            if _is_param_rejection(exc):
+                rem_retry = max_seconds - (time.monotonic() - started)
+                if rem_retry >= 5.0:
+                    try:
+                        plain_llm = _make_llm(
+                            model_id,
+                            for_fallback=True,
+                            max_tokens=8192,
+                            timeout=min(rem_retry, 18.0),
+                            reasoning_effort=None,
+                        )
+                        reply = plain_llm.invoke(messages)
+                        text = _extract_ai_text(reply)
+                        if text:
+                            _remember_working_report_model(model_id)
+                            logging_service.info("Gria report plain retry (%s) succeeded", model_id)
+                            return text
+                    except Exception as retry_exc:
+                        logging_service.warning(
+                            "Gria report plain retry (%s) also failed: %s", model_id, _error_summary(retry_exc)
+                        )
+            exc_l = summary.lower()
+            is_rate_limit = "429" in exc_l or "rate" in exc_l
     return None
 
 
+def _round_num(value, digits: int = 4):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, float):
+        return round(value, digits)
+    return value
+
+
 def _compact_chat_evidence(evidence: dict) -> dict:
-    """Keep selected county detail, trend and national summary compact so prompts never truncate user text."""
+    """Keep selected county detail, trend and national summary concise with rounded numbers."""
     assessment = evidence.get("assessment") or {}
     explanation = assessment.get("explanation")
+    raw_features = assessment.get("features") or {}
+    compact_features = {k: _round_num(v, 4) for k, v in raw_features.items() if k not in ("month_sin", "month_cos")}
     compact_assessment = {
         "county_name": assessment.get("county_name"),
         "period": assessment.get("period"),
         "score": assessment.get("score"),
         "band": assessment.get("band"),
         "model_used": assessment.get("model_used"),
-        "model_probability": assessment.get("model_probability"),
+        "model_probability": _round_num(assessment.get("model_probability"), 4),
         "extrapolated": assessment.get("extrapolated"),
         "training_range_warnings": assessment.get("training_range_warnings", []),
-        "features": assessment.get("features", {}),
+        "features": compact_features,
     }
     if explanation:
+        top_vals = [
+            {
+                "label": item.get("label"),
+                "value": _round_num(item.get("value"), 4),
+                "contribution": _round_num(item.get("contribution"), 4),
+            }
+            for item in (explanation.get("values") or [])[:8]
+        ]
         compact_assessment["explanation"] = {
-            "baseline_log_odds": explanation.get("baseline_log_odds"),
-            "top_values": (explanation.get("values") or [])[:8],
+            "baseline_log_odds": _round_num(explanation.get("baseline_log_odds"), 4),
+            "top_values": top_vals,
         }
     national = evidence.get("national")
     compact_national = None
@@ -490,16 +649,26 @@ def _compact_chat_evidence(evidence: dict) -> dict:
         compact_national = {
             "period": national.get("period"),
             "counties_available": national.get("counties_available"),
-            "mean_score": national.get("mean_score"),
+            "mean_score": _round_num(national.get("mean_score"), 1),
             "band_counts": national.get("band_counts"),
-            "highest_counties": obs[:5],
-            "lowest_counties": obs[-5:] if len(obs) > 5 else [],
+            "highest_counties": [{"county": x.get("county"), "score": x.get("score")} for x in obs[:3]],
+            "lowest_counties": [{"county": x.get("county"), "score": x.get("score")} for x in obs[-3:]] if len(obs) > 3 else [],
         }
+    compact_trend = [
+        {
+            "period": row.get("period"),
+            "score": row.get("score"),
+            "rain_mm": _round_num(row.get("rainfall_mm"), 1),
+            "ndvi": _round_num(row.get("ndvi_lag1"), 3),
+            "soil": _round_num(row.get("soil_moisture"), 3),
+        }
+        for row in (evidence.get("trend") or [])
+    ]
     return {
         "assessment": compact_assessment,
         "kind": evidence.get("kind"),
         "national": compact_national,
-        "trend": evidence.get("trend") or [],
+        "trend": compact_trend,
         "source_note": evidence.get("source_note"),
     }
 
