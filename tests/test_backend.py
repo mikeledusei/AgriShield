@@ -635,9 +635,42 @@ def test_gria_openrouter_endpoint_and_tool_agent_setup(monkeypatch):
     assert llm.openai_api_base == "https://openrouter.ai/api/v1"
     assert llm.max_retries == 0
     assert llm.default_headers.get("X-Title") == settings.OPENROUTER_APP_NAME
+    assert llm.extra_body["provider"] == {"allow_fallbacks": True}
+    edge_models = llm.extra_body["models"]
+    assert 1 <= len(edge_models) <= 2
+    assert edge_models[0] == "openrouter/free"
+    assert all(m == "openrouter/free" or m.endswith(":free") for m in edge_models)
+    assert all(not m.startswith("google/") for m in edge_models)
     # ReAct agent creation binds gria_agent.tools without network calls.
     executor = gria_agent._create_agent(llm)
     assert executor is not None
+
+
+def test_gria_openrouter_429_rotates_to_free_router(monkeypatch):
+    """Upstream 429 Provider returned error rotates immediately to openrouter/free."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    tried = []
+
+    class RateLimitedPrimary:
+        def invoke(self, data):
+            raise RuntimeError("Error code: 429 - Provider returned error")
+
+    class HealthyFallback:
+        def invoke(self, data):
+            return {"messages": [AIMessage(content="Recovered via openrouter/free.")]}
+
+    monkeypatch.setattr(gria_agent, "RATE_LIMIT_BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(gria_agent, "active_model", "google/gemma-4-26b-a4b-it:free")
+    monkeypatch.setattr(gria_agent, "agent_executor", RateLimitedPrimary())
+    monkeypatch.setattr(gria_agent, "_fetch_available_models", lambda: [])
+    monkeypatch.setattr(gria_agent, "_make_llm", lambda name, **kw: tried.append(name) or object())
+    monkeypatch.setattr(gria_agent, "_create_agent", lambda llm: HealthyFallback())
+
+    resp = gria_agent.invoke_with_fallback([HumanMessage(content="Explain Nakuru")])
+    assert tried == ["openrouter/free"]
+    assert resp["messages"][-1].content == "Recovered via openrouter/free."
 
 
 def test_gria_openrouter_live_catalog_filters_to_free_tool_models(monkeypatch):
