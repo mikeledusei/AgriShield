@@ -8,9 +8,10 @@ from datetime import UTC, datetime, timedelta
 from core.auth import get_current_user
 from core.database import get_db
 from database.models import AssessmentReportSnapshot
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from routers.gria import enforce_ai_quota
 from routers.manual_predictions import render_assessment_pdf, score_observation
 from schemas.manual_prediction import ManualPredictionRequest
 from services import logging_service
@@ -45,9 +46,10 @@ def cleanup_expired(db: Session, now: datetime | None = None) -> int:
 
 
 @router.post('/assessments', status_code=201)
-def create_snapshot(req: SnapshotRequest, response: Response, db: Session = Depends(get_db),
+def create_snapshot(req: SnapshotRequest, request: Request, response: Response, db: Session = Depends(get_db),
                     user: dict = Depends(get_current_user)):
     if req.include_gria:
+        enforce_ai_quota(request, user)
         evidence = manual_evidence(req.inputs, req.expected_model_sha256, req.expected_probability)
         result = evidence['assessment']
         result['report_analysis'] = explain_evidence(evidence)
@@ -63,7 +65,7 @@ def create_snapshot(req: SnapshotRequest, response: Response, db: Session = Depe
 
 @router.post('/historical', status_code=201)
 def create_historical_snapshot(req: HistoricalSnapshotRequest, response: Response,
-                               db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+                               db: Session = Depends(get_db), user: dict = Depends(enforce_ai_quota)):
     evidence = historical_evidence(req.county_name, req.month)
     result = dict(evidence['assessment'])
     result['report_analysis'] = explain_evidence(evidence)

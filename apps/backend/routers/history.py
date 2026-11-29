@@ -105,6 +105,11 @@ def authorized(record_id, key, db):
     record = db.get(HistoryRecord, record_id)
     if not record or not secrets.compare_digest(record.history_key_hash, digest) or record.created_at < now_utc() - timedelta(days=HISTORY_DAYS):
         raise HTTPException(status_code=404, detail='Saved assessment not found or expired.')
+    try:
+        if json.loads(record.snapshot_json).get('type') == 'gria_chat':
+            raise HTTPException(status_code=404, detail='Saved assessment not found or expired.')
+    except ValueError:
+        raise HTTPException(status_code=404, detail='Saved assessment not found or expired.') from None
     return record
 
 
@@ -117,6 +122,8 @@ def list_records(response: Response, x_history_key: str | None = Header(default=
     for record in records:
         try:
             snapshot = json.loads(record.snapshot_json)
+            if snapshot.get('type') == 'gria_chat':
+                continue
             result.append({
                 'id': record.id,
                 'county': snapshot['county_name'],

@@ -358,3 +358,151 @@ def test_summary_does_not_claim_a_forecast():
     lowered = summary.lower()
     assert 'predicts' not in lowered
     assert 'does not forecast' in lowered
+
+
+def test_gria_chat_prompt_preserves_question_and_document(api, monkeypatch):
+    """Full 47-county evidence must never truncate the user question or uploaded document."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    seen = {}
+
+    class SpyAgent:
+        def invoke(self, data):
+            seen["content"] = data["messages"][-1].content
+            return {"messages": [AIMessage(content="Grounded answer.")]}
+
+    monkeypatch.setattr(gria_agent, "agent_executor", SpyAgent())
+    question = "UNIQUE_USER_QUESTION_98765: Why is Nakuru elevated?"
+    doc_text = "UNIQUE_DOC_SENTENCE_43210 from extension report."
+    resp = api.post(
+        "/api/v1/gria/chat",
+        json={
+            "county_name": "Nakuru",
+            "month": "2024-05",
+            "message": question,
+            "document_name": "notes.txt",
+            "document_context": doc_text,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["mode"] == "ai"
+    assert question in seen["content"]
+    assert doc_text in seen["content"]
+
+
+def test_gria_fallback_is_strictly_bounded(monkeypatch):
+    """Fallback retries must stop at MAX_FALLBACK_ATTEMPTS instead of exhausting every model."""
+    from agents import gria_agent
+    from langchain_core.messages import HumanMessage
+
+    attempts = {"count": 0}
+
+    class FailingAgent:
+        def invoke(self, data):
+            raise TimeoutError("ReadTimeout from upstream")
+
+    class FailingFallback:
+        def invoke(self, data):
+            attempts["count"] += 1
+            raise TimeoutError("fallback timed out")
+
+    monkeypatch.setattr(gria_agent, "agent_executor", FailingAgent())
+    monkeypatch.setattr(gria_agent, "_build_fallback_candidates", lambda _: [f"model-{i}" for i in range(20)])
+    monkeypatch.setattr(gria_agent, "_make_llm", lambda name, **kw: object())
+    monkeypatch.setattr(gria_agent, "_create_agent", lambda llm: FailingFallback())
+
+    with pytest.raises(TimeoutError):
+        gria_agent.invoke_with_fallback([HumanMessage(content="test")])
+    assert attempts["count"] == gria_agent.MAX_FALLBACK_ATTEMPTS
+
+
+def test_gria_creator_faq_does_not_hijack_farming_questions(api, monkeypatch):
+    """Broad words like 'innovator' inside an analytical question must reach the agent."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    called = {"n": 0}
+
+    class SpyAgent:
+        def invoke(self, data):
+            called["n"] += 1
+            return {"messages": [AIMessage(content="Real analysis.")]}
+
+    monkeypatch.setattr(gria_agent, "agent_executor", SpyAgent())
+    resp = api.post(
+        "/api/v1/gria/chat",
+        json={
+            "county_name": "Nakuru",
+            "month": "2024-05",
+            "message": "As an agricultural innovator in Nakuru, what drove this score?",
+        },
+    )
+    assert resp.status_code == 200
+    assert called["n"] == 1
+    assert resp.json()["reply"] == "Real analysis."
+
+    faq = api.post(
+        "/api/v1/gria/chat",
+        json={"county_name": "Nakuru", "month": "2024-05", "message": "Who created AgriShield?"},
+    )
+    assert faq.status_code == 200
+    assert faq.json()["mode"] == "summary"
+    assert "Edusei Mikel Lisamba" in faq.json()["reply"]
+
+
+def test_gria_conversations_are_isolated_from_assessment_history(api, example):
+    """Saved Gria chats must not corrupt /history/records or crash /history/records/{id}/pdf."""
+    from datetime import UTC, datetime, timedelta
+
+    from database.connection import SessionLocal
+    from database.models import HistoryRecord
+
+    key = api.post("/api/v1/history/key").json()["key"]
+    scored = api.post("/api/v1/predictions/from-inputs", json=example).json()
+    saved_assess = api.post(
+        "/api/v1/history/assessments",
+        headers={"X-History-Key": key},
+        json={
+            "inputs": example,
+            "expected_model_sha256": scored["model_sha256"],
+            "expected_probability": scored["model_probability"],
+        },
+    )
+    assert saved_assess.status_code == 201
+    assess_id = saved_assess.json()["id"]
+
+    saved_chat = api.post(
+        "/api/v1/gria/conversations",
+        headers={"X-History-Key": key},
+        json={
+            "county_name": "Nakuru",
+            "month": "2024-05",
+            "messages": [{"role": "user", "content": "Explain Nakuru"}],
+        },
+    )
+    assert saved_chat.status_code == 201
+    assert saved_chat.headers.get("cache-control") == "no-store"
+    chat_id = saved_chat.json()["id"]
+
+    # Assessment history ignores chats and rejects PDF export of a chat ID cleanly with 404.
+    records = api.get("/api/v1/history/records", headers={"X-History-Key": key}).json()["records"]
+    assert [r["id"] for r in records] == [assess_id]
+    assert api.get(f"/api/v1/history/records/{chat_id}", headers={"X-History-Key": key}).status_code == 404
+    assert api.get(f"/api/v1/history/records/{chat_id}/pdf", headers={"X-History-Key": key}).status_code == 404
+
+    # Conversation API lists only chats, rejects assessment IDs, and enforces 90-day expiry.
+    chats = api.get("/api/v1/gria/conversations", headers={"X-History-Key": key})
+    assert chats.headers.get("cache-control") == "no-store"
+    assert [c["id"] for c in chats.json()["conversations"]] == [chat_id]
+    assert api.get(f"/api/v1/gria/conversations/{assess_id}", headers={"X-History-Key": key}).status_code == 404
+    fetched = api.get(f"/api/v1/gria/conversations/{chat_id}", headers={"X-History-Key": key})
+    assert fetched.status_code == 200 and fetched.headers.get("cache-control") == "no-store"
+
+    db = SessionLocal()
+    try:
+        db.get(HistoryRecord, chat_id).created_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=91)
+        db.commit()
+    finally:
+        db.close()
+    assert api.get(f"/api/v1/gria/conversations/{chat_id}", headers={"X-History-Key": key}).status_code == 404
