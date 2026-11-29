@@ -933,23 +933,23 @@ else:
 
     st.markdown("""
     <style>
-    /* --- Full-viewport Gria Chat Studio (edge-to-edge top-to-bottom layout) --- */
+    /* Full-viewport Gria Chat Studio (edge-to-edge top-to-bottom layout) */
     section.main > div.block-container,
     [data-testid="stMainBlockContainer"] {
-        padding-top: 0.75rem !important;
-        padding-bottom: 0.65rem !important;
+        padding-top: 0.45rem !important;
+        padding-bottom: 0.55rem !important;
         padding-left: 1.55rem !important;
         padding-right: 1.55rem !important;
         max-width: 100% !important;
     }
     header[data-testid="stHeader"] {
         background: transparent !important;
-        height: 2.5rem !important;
+        height: 2.25rem !important;
     }
     .gria-topbar {
         display: flex; align-items: center; justify-content: space-between;
         gap: 14px; flex-wrap: wrap;
-        padding: 0 2px 10px; margin-bottom: 12px;
+        padding: 0 2px 9px; margin-bottom: 10px;
         border-bottom: 1px solid #dfeae0;
     }
     .gria-topbar-left {
@@ -960,7 +960,7 @@ else:
         text-transform: uppercase; color: #628168;
     }
     .gria-topbar-title {
-        font-family: 'DM Serif Display', serif; font-size: 1.72rem;
+        font-family: 'DM Serif Display', serif; font-size: 1.7rem;
         line-height: 1.05; color: #173e2c; margin: 0; letter-spacing: -0.02em;
     }
     .gria-topbar-sub {
@@ -986,19 +986,39 @@ else:
     }
     .gria-status-pill.summary .gria-status-dot { background: #8a9b8d; }
 
-    /* Left Main Pane: Full-height Chat Studio Shell (true flexbox — never clips composer) */
+    /* Override Streamlit 1.67 flex: 1 (flex-basis: 0%) on stVerticalBlock containers so calc(100dvh) takes full effect */
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has([class*="st-key-gria_chat_shell"]),
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has([class*="st-key-gria_side_rail"]) {
+        flex: 0 0 auto !important;
+        height: auto !important;
+    }
+    [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_chat_shell"]),
+    [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_side_rail"]) {
+        flex: 0 0 auto !important;
+        height: calc(100vh - 128px) !important;
+        height: calc(100dvh - 128px) !important;
+        min-height: 480px !important;
+    }
+
+    /* Left Main Pane: Full-height Chat Studio Shell */
     [class*="st-key-gria_chat_shell"] {
         background: #ffffff !important;
         border: 1px solid #dce6d8 !important;
         border-radius: 18px !important;
         padding: 0 !important;
         box-shadow: 0 6px 24px rgba(23, 62, 44, 0.045) !important;
-        height: calc(100vh - 122px) !important;
-        min-height: 520px !important;
+        flex: 0 0 auto !important;
+        flex-basis: auto !important;
+        height: calc(100vh - 128px) !important;
+        height: calc(100dvh - 128px) !important;
+        min-height: 480px !important;
         overflow: hidden !important;
         display: flex !important;
         flex-direction: column !important;
         gap: 0 !important;
+    }
+    [class*="st-key-gria_chat_shell"] > [data-testid="stElementContainer"] {
+        flex: 0 0 auto !important;
     }
     [class*="st-key-gria_chat_shell"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_thread"]),
     [class*="st-key-gria_chat_shell"] > [class*="st-key-gria_thread"] {
@@ -1011,26 +1031,26 @@ else:
     }
     .gria-shell-head {
         display: flex; align-items: center; justify-content: space-between;
-        gap: 10px; padding: 11px 18px;
+        gap: 10px; padding: 12px 20px;
         background: #f8fbf6; border-bottom: 1px solid #e6efe3;
     }
     .gria-shell-head-left {
         display: inline-flex; align-items: center; gap: 9px;
-        font-size: 0.84rem; font-weight: 600; color: #173e2c;
+        font-size: 0.86rem; font-weight: 600; color: #173e2c;
     }
     .gria-shell-head-meta {
         display: inline-flex; align-items: center; gap: 7px;
-        font-size: 0.74rem; color: #5c7261; font-weight: 500;
+        font-size: 0.76rem; color: #5c7261; font-weight: 500;
     }
     .gria-shell-pill {
-        padding: 2px 9px; border-radius: 999px; font-size: 0.71rem; font-weight: 600;
+        padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
         background: #e9f3e4; color: #215435;
     }
     .gria-shell-pill.muted {
         background: #eff3ee; color: #586c5d;
     }
 
-    /* Middle Scrollable Thread Area — flexes dynamically to fill all remaining vertical space */
+    /* Middle Scrollable Thread Area — stretches dynamically to fill all remaining vertical space */
     [class*="st-key-gria_thread"] {
         flex: 1 1 0 !important;
         min-height: 0 !important;
@@ -1038,73 +1058,90 @@ else:
         overflow-y: auto !important;
         display: flex !important;
         flex-direction: column !important;
-        padding: 18px 22px 14px !important;
+        padding: 22px 26px 16px !important;
         scrollbar-width: thin;
         scrollbar-color: #c8dbc2 transparent;
     }
     [class*="st-key-gria_thread"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_empty_wrap"]),
     [class*="st-key-gria_thread"] > [class*="st-key-gria_empty_wrap"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
         margin-top: auto !important;
         margin-bottom: auto !important;
+    }
+    [class*="st-key-gria_empty_wrap"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
+        max-width: 820px !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        width: 100% !important;
+    }
+    [class*="st-key-gria_empty_wrap"] [data-testid="stHorizontalBlock"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
     }
 
     /* Pinned Bottom Composer Dock */
     [class*="st-key-gria_chat_shell"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_composer_dock"]),
     [class*="st-key-gria_chat_shell"] > [class*="st-key-gria_composer_dock"] {
         flex: 0 0 auto !important;
+        height: auto !important;
         margin-top: auto !important;
     }
     [class*="st-key-gria_composer_dock"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
         background: #fafcf8 !important;
         border-top: 1px solid #e6efe3 !important;
-        padding: 10px 18px 11px !important;
-        gap: 0.35rem !important;
+        padding: 12px 20px 12px !important;
+        gap: 0.4rem !important;
     }
     .gria-composer-hint {
-        font-size: 0.72rem; color: #6c8070; text-align: center;
-        margin: 2px 0 0; line-height: 1.35;
+        font-size: 0.74rem; color: #6c8070; text-align: center;
+        margin: 3px 0 0; line-height: 1.35;
     }
 
-    /* Empty-state welcome hero (cleanly proportioned inside full-height shell) */
+    /* Empty-state welcome hero (well-proportioned inside full-height shell) */
     .gria-welcome {
         background: linear-gradient(180deg, #fafcf9 0%, #f3f8f0 100%);
-        border: 1px solid #e1ebe0; border-radius: 16px;
-        padding: 26px 26px 22px; text-align: center;
-        margin: 8px auto 16px; max-width: 680px;
+        border: 1px solid #e1ebe0; border-radius: 18px;
+        padding: 36px 34px 30px; text-align: center;
+        margin: 0 auto 22px; max-width: 720px;
     }
     .gria-welcome-emblem {
-        width: 48px; height: 48px; border-radius: 14px;
-        background: #173e2c; margin: 0 auto 12px;
+        width: 54px; height: 54px; border-radius: 16px;
+        background: #173e2c; margin: 0 auto 14px;
         display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 6px 16px rgba(23, 62, 44, 0.16);
+        box-shadow: 0 8px 20px rgba(23, 62, 44, 0.16);
     }
     .gria-welcome h3 {
-        font-family: 'DM Serif Display', serif; font-size: 1.48rem;
-        color: #173e2c; margin: 0 0 6px; font-weight: 400; letter-spacing: -0.015em;
+        font-family: 'DM Serif Display', serif; font-size: 1.68rem;
+        color: #173e2c; margin: 0 0 8px; font-weight: 400; letter-spacing: -0.015em;
     }
     .gria-welcome p {
-        color: #5a7060; font-size: 0.89rem; line-height: 1.52;
-        max-width: 520px; margin: 0 auto;
+        color: #5a7060; font-size: 0.94rem; line-height: 1.56;
+        max-width: 560px; margin: 0 auto;
     }
     .gria-starter-label {
-        font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em;
+        font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em;
         text-transform: uppercase; color: #67836d;
-        margin: 4px 0 8px; text-align: center;
+        margin: 6px 0 12px; text-align: center;
     }
 
     /* Starter prompt cards */
     [class*="st-key-gria_chip_"] button {
         background: #ffffff !important;
         border: 1px solid #dae6d6 !important;
-        border-radius: 12px !important;
+        border-radius: 13px !important;
         color: #1c3f2b !important;
         text-align: left !important;
         justify-content: flex-start !important;
-        padding: 12px 15px !important;
+        padding: 15px 18px !important;
         font-weight: 500 !important;
-        font-size: 0.86rem !important;
-        line-height: 1.36 !important;
-        min-height: 54px !important;
+        font-size: 0.9rem !important;
+        line-height: 1.4 !important;
+        min-height: 62px !important;
         box-shadow: 0 1px 4px rgba(23, 62, 44, 0.025) !important;
         transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease !important;
     }
@@ -1115,19 +1152,30 @@ else:
         transform: translateY(-1px);
     }
 
+    /* Keep chat turn containers and live slot at natural content height inside flex thread */
+    [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_msg_user_"]),
+    [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_msg_ai_"]),
+    [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_live_slot"]),
+    [class*="st-key-gria_live_slot"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
+    }
+
     /* User message bubble — soft botanical sage, right-aligned */
     [class*="st-key-gria_msg_user_"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
         background: #eaf3e4 !important;
         border: 1px solid #d1e3c8 !important;
         border-radius: 16px 16px 4px 16px !important;
-        padding: 12px 16px !important;
+        padding: 13px 17px !important;
         max-width: 78% !important;
         margin-left: auto !important;
         margin-bottom: 10px !important;
         box-shadow: 0 1px 4px rgba(23, 62, 44, 0.03) !important;
     }
     [class*="st-key-gria_msg_user_"] [data-testid="stMarkdownContainer"] p {
-        color: #173e2c; font-size: 0.92rem; line-height: 1.52; margin-bottom: 0.35rem;
+        color: #173e2c; font-size: 0.93rem; line-height: 1.54; margin-bottom: 0.35rem;
     }
     [class*="st-key-gria_msg_user_"] [data-testid="stMarkdownContainer"] p:last-child {
         margin-bottom: 0;
@@ -1135,22 +1183,24 @@ else:
 
     /* Assistant message card — clean editorial surface */
     [class*="st-key-gria_msg_ai_"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
         background: #fbfdf9 !important;
         border: 1px solid #e1eae0 !important;
         border-radius: 15px !important;
-        padding: 15px 19px !important;
+        padding: 16px 20px !important;
         margin-bottom: 12px !important;
         box-shadow: 0 2px 10px rgba(23, 62, 44, 0.03) !important;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] p {
-        color: #223b2c; font-size: 0.92rem; line-height: 1.62; margin-bottom: 0.6rem;
+        color: #223b2c; font-size: 0.93rem; line-height: 1.62; margin-bottom: 0.6rem;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] p:last-child {
         margin-bottom: 0;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] ul,
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] ol {
-        color: #223b2c; font-size: 0.92rem; line-height: 1.58;
+        color: #223b2c; font-size: 0.93rem; line-height: 1.58;
         margin-top: 0.25rem; margin-bottom: 0.6rem; padding-left: 1.35rem;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] strong {
@@ -1164,7 +1214,7 @@ else:
     }
     .gria-turn-id {
         display: inline-flex; align-items: center; gap: 8px;
-        font-size: 0.83rem; font-weight: 600; color: #173e2c;
+        font-size: 0.84rem; font-weight: 600; color: #173e2c;
     }
     .gria-turn-badge {
         display: inline-flex; align-items: center; justify-content: center;
@@ -1172,109 +1222,119 @@ else:
         background: #edf4e9; border: 1px solid #d6e6cf;
     }
     .gria-mode-tag {
-        font-size: 0.69rem; font-weight: 600; letter-spacing: 0.03em;
+        font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em;
         padding: 2px 8px; border-radius: 999px;
         background: #eaf4e6; color: #245a38;
     }
     .gria-mode-tag.summary { background: #f1f3ef; color: #5c6c60; }
     .gria-mode-tag.guardrail { background: #fdf3dc; color: #8c5c0e; }
-    .gria-turn-ctx { font-size: 0.73rem; color: #6c8070; font-weight: 500; }
+    .gria-turn-ctx { font-size: 0.74rem; color: #6c8070; font-weight: 500; }
     .gria-user-meta {
-        font-size: 0.71rem; font-weight: 600; color: #54725b;
+        font-size: 0.72rem; font-weight: 600; color: #54725b;
         letter-spacing: 0.02em; margin-bottom: 4px;
     }
     .gria-turn-foot {
         margin-top: 10px; padding-top: 8px; border-top: 1px solid #eef3ec;
-        font-size: 0.73rem; color: #6e8172;
+        font-size: 0.74rem; color: #6e8172;
     }
     .gria-ctx-switch {
-        text-align: center; font-size: 0.76rem; color: #5b7261;
+        text-align: center; font-size: 0.77rem; color: #5b7261;
         background: #edf4e9; border: 1px dashed #c8dcc1;
         border-radius: 999px; padding: 4px 13px; margin: 4px auto 10px;
         width: fit-content;
     }
 
-    /* Right-hand Organized Side Rail — matches Chat Shell height top-to-bottom */
+    /* Right-hand Organized Side Rail — matches Chat Shell full viewport height top-to-bottom */
     [class*="st-key-gria_side_rail"] {
         background: #ffffff !important;
         border: 1px solid #dce6d8 !important;
         border-radius: 18px !important;
-        padding: 16px 16px 14px !important;
+        padding: 18px 18px 16px !important;
         box-shadow: 0 6px 24px rgba(23, 62, 44, 0.045) !important;
-        height: calc(100vh - 122px) !important;
-        min-height: 520px !important;
+        flex: 0 0 auto !important;
+        flex-basis: auto !important;
+        height: calc(100vh - 128px) !important;
+        height: calc(100dvh - 128px) !important;
+        min-height: 480px !important;
         overflow-y: auto !important;
         display: flex !important;
         flex-direction: column !important;
-        gap: 0.5rem !important;
+        gap: 0.75rem !important;
         scrollbar-width: thin;
         scrollbar-color: #c8dbc2 transparent;
     }
-    [class*="st-key-gria_side_rail"] > [data-testid="stElementContainer"]:has(.gria-fineprint) {
+    [class*="st-key-gria_side_rail"] > [data-testid="stLayoutWrapper"],
+    [class*="st-key-gria_side_rail"] > [data-testid="stElementContainer"],
+    [class*="st-key-gria_side_rail"] [data-testid="stHorizontalBlock"] {
+        flex: 0 0 auto !important;
+        height: auto !important;
+    }
+    [class*="st-key-gria_side_rail"] > [data-testid="stElementContainer"]:has(.gria-fineprint),
+    [class*="st-key-gria_side_rail"] > [data-testid="stLayoutWrapper"]:has(.gria-fineprint) {
         margin-top: auto !important;
-        padding-top: 6px;
+        padding-top: 12px;
     }
     .gria-rail-section {
-        font-size: 0.67rem; font-weight: 700; letter-spacing: 0.14em;
-        text-transform: uppercase; color: #628168; margin: 2px 0 4px;
+        font-size: 0.69rem; font-weight: 700; letter-spacing: 0.14em;
+        text-transform: uppercase; color: #628168; margin: 2px 0 8px;
+        padding-bottom: 4px;
         display: flex; align-items: center; justify-content: space-between;
     }
     .gria-rail-div {
-        border: 0; border-top: 1px solid #e8f0e5; margin: 6px 0;
+        border: 0; border-top: 1px solid #e8f0e5; margin: 8px 0 6px;
     }
     .gria-evidence-off-note {
         background: #f7faf5; border: 1px solid #e1ece0; border-radius: 12px;
-        padding: 11px 12px; font-size: 0.78rem; line-height: 1.48; color: #48634f;
+        padding: 13px 14px; font-size: 0.8rem; line-height: 1.5; color: #48634f;
     }
     .gria-topic-grid {
-        display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+        display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
     }
     .gria-topic-chip {
         background: #ffffff; border: 1px solid #d7e5d2; border-radius: 999px;
-        padding: 3px 9px; font-size: 0.71rem; font-weight: 600; color: #245335;
+        padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #245335;
     }
     .gria-score-box {
         background: #f7faf5; border: 1px solid #e3ece0; border-radius: 12px;
-        padding: 12px 13px; margin-top: 4px;
+        padding: 13px 14px; margin-top: 4px;
     }
     .gria-score-top {
         display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     }
     .gria-score-num {
-        font-family: 'DM Serif Display', serif; font-size: 1.8rem;
+        font-family: 'DM Serif Display', serif; font-size: 1.85rem;
         line-height: 1; color: #173e2c;
     }
-    .gria-score-denom { font-size: 0.82rem; color: #6b7f70; font-family: 'DM Sans', sans-serif; }
+    .gria-score-denom { font-size: 0.84rem; color: #6b7f70; font-family: 'DM Sans', sans-serif; }
     .gria-band-pill {
-        font-size: 0.72rem; font-weight: 700; padding: 3px 9px;
+        font-size: 0.73rem; font-weight: 700; padding: 3px 10px;
         border-radius: 999px; color: #ffffff; letter-spacing: 0.02em;
     }
     .gria-score-bar-track {
         height: 5px; border-radius: 999px; background: #e4ece0;
-        overflow: hidden; margin: 8px 0 10px;
+        overflow: hidden; margin: 9px 0 11px;
     }
     .gria-score-bar-fill { height: 100%; border-radius: 999px; }
     .gria-stat-grid {
-        display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
     }
     .gria-stat-item {
         background: #ffffff; border: 1px solid #e7efe4; border-radius: 8px;
-        padding: 6px 7px;
+        padding: 7px 8px;
     }
-    .gria-stat-label { font-size: 0.65rem; color: #6c8070; display: block; margin-bottom: 1px; }
-    .gria-stat-val { font-size: 0.8rem; font-weight: 700; color: #1a3f2b; }
-    .gria-drivers-list { margin-top: 9px; padding-top: 8px; border-top: 1px solid #e7efe4; }
+    .gria-stat-label { font-size: 0.66rem; color: #6c8070; display: block; margin-bottom: 2px; }
+    .gria-stat-val { font-size: 0.82rem; font-weight: 700; color: #1a3f2b; }
+    .gria-drivers-list { margin-top: 10px; padding-top: 9px; border-top: 1px solid #e7efe4; }
     .gria-driver-row {
         display: flex; align-items: center; justify-content: space-between;
-        gap: 8px; font-size: 0.75rem; padding: 3px 0; color: #2b4435;
+        gap: 8px; font-size: 0.77rem; padding: 3px 0; color: #2b4435;
     }
     .gria-driver-val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .gria-driver-up { color: #a95339; }
     .gria-driver-down { color: #2f6d46; }
     .gria-fineprint {
-        background: #f2f7ef; border: 1px solid #dce8d7; border-radius: 11px;
-        padding: 10px 12px; font-size: 0.74rem; line-height: 1.46; color: #4c6753;
-        margin-top: 4px;
+        background: #f2f7ef; border: 1px solid #dce8d7; border-radius: 12px;
+        padding: 12px 14px; font-size: 0.77rem; line-height: 1.5; color: #4c6753;
     }
 
     /* Composer polish */
@@ -1297,6 +1357,8 @@ else:
         background: #2b6842 !important; color: #ffffff !important; border-radius: 9px !important;
     }
     @media (max-width: 960px) {
+        [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_chat_shell"]),
+        [data-testid="stLayoutWrapper"]:has(> [class*="st-key-gria_side_rail"]),
         [class*="st-key-gria_chat_shell"],
         [class*="st-key-gria_side_rail"] {
             height: auto !important;
@@ -1707,9 +1769,9 @@ else:
                                 else "Switched to <strong>General agriculture</strong> — next reply will run freely without attached county evidence"
                             )
                             st.markdown(f'<div class="gria-ctx-switch">{switch_note}</div>', unsafe_allow_html=True)
-                    live_slot = st.container()
+                    live_slot = st.container(key="gria_live_slot")
 
-                with st.container(key="gria_composer_dock"):
+                with st.container(key="gria_composer_dock", gap="xsmall"):
                     use_document = False
                     if st.session_state.get('document'):
                         use_document = st.checkbox(
