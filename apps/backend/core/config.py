@@ -60,8 +60,8 @@ class Settings(BaseSettings):
     OPENROUTER_API_KEY: str = ""
     # OpenAI-compatible base URL (chat completions live at https://openrouter.ai/api/v1/chat/completions)
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    # Fast, lightweight, free tool-calling MoE model on OpenRouter (3.8B active params, 14 providers)
-    OPENROUTER_MODEL: str = "google/gemma-4-26b-a4b-it:free"
+    # OpenRouter's free tool-aware router dynamically avoids congested upstream free providers (429s)
+    OPENROUTER_MODEL: str = "openrouter/free"
     OPENROUTER_SITE_URL: str = "https://agrishield-kenya.streamlit.app"
     OPENROUTER_APP_NAME: str = "AgriShield Gria"
     LLM_TIMEOUT_SECONDS: int = 30

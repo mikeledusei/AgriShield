@@ -16,7 +16,8 @@ DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_CHAT_ENDPOINT = f"{DEFAULT_OPENROUTER_BASE_URL}/chat/completions"
 
 #: Hard bounds so fallback retries cannot pin a FastAPI worker for minutes.
-MAX_FALLBACK_ATTEMPTS = 2
+MAX_FALLBACK_ATTEMPTS = 3
+RATE_LIMIT_BACKOFF_SECONDS = 0.8
 CATALOG_CACHE_SECONDS = 300.0
 _catalog_lock = Lock()
 _catalog_cache: tuple[float, list[str]] | None = None
@@ -28,13 +29,17 @@ _EXCLUDED_MODEL_SUBSTRINGS = (
 )
 
 # Curated fast, lightweight, free OpenRouter models with native tool calling,
-# ordered low-latency first and ending with OpenRouter's free tool-aware router.
+# ordered across independent upstream providers so a single provider's 429 never
+# cascades across retries. `openrouter/free` sits first because OpenRouter's edge
+# router dynamically avoids congested upstream free providers while filtering for tools.
 FALLBACK_MODELS = [
-    "google/gemma-4-26b-a4b-it:free",   # 3.8B active MoE, 14 providers, native tools
-    "cohere/north-mini-code:free",      # 3B active MoE, ~96 tok/s, native JSON-schema tools
-    "google/gemma-4-31b-it:free",       # 30.7B dense, 262K ctx, multilingual + native tools
-    "inclusionai/ling-3.2-flash:free",  # lightweight hybrid flash, 1M ctx, native tools
-    "openrouter/free",                  # OpenRouter free auto-router (filters for tool support)
+    "openrouter/free",                     # OpenRouter tool-aware free auto-router
+    "nvidia/nemotron-3.5-super-vl:free",   # 99.43% uptime, ~107 tok/s, native tools, 1M ctx
+    "nvidia/nemotron-3.5-lightning:free",  # 3B active MoE, fast lightweight agent, 1M ctx
+    "cohere/north-mini-code:free",         # 3B active MoE, ~96 tok/s, native JSON-schema tools
+    "inclusionai/ling-3.2-flash:free",     # lightweight hybrid flash, 1M ctx, native tools
+    "google/gemma-4-26b-a4b-it:free",      # 3.8B active MoE, native tools (Google AI Studio)
+    "google/gemma-4-31b-it:free",          # 30.7B dense, 262K ctx, multilingual + native tools
 ]
 
 
@@ -135,20 +140,51 @@ def _fetch_available_models() -> list[str]:
         return []
 
 
+def _server_fallback_models(primary_model: str, limit: int = 2) -> list[str]:
+    """Select up to ``limit`` distinct free tool-calling models for OpenRouter edge failover.
+
+    Keeping only ``openrouter/free`` and ``:free`` slugs guarantees OpenRouter never
+    bills a paid fallback model.
+    """
+    primary_prefix = (primary_model or "").split("/", 1)[0].lower()
+    chosen: list[str] = []
+    # Prefer candidates from a different upstream provider namespace first so an upstream
+    # provider-wide 429 (e.g. Google AI Studio) fails over to an independent pool immediately.
+    ordered = [
+        m for m in FALLBACK_MODELS if m != primary_model and m.split("/", 1)[0].lower() != primary_prefix
+    ] + [
+        m for m in FALLBACK_MODELS if m != primary_model and m.split("/", 1)[0].lower() == primary_prefix
+    ]
+    for cand in ordered:
+        if _is_agentic_model(cand) and cand not in chosen:
+            chosen.append(cand)
+        if len(chosen) >= limit:
+            break
+    return chosen
+
+
 def _make_llm(model_name: str, *, for_fallback: bool = False):
     """Build a ChatOpenAI client pointing at OpenRouter's /api/v1/chat/completions endpoint."""
     base_url = _normalize_openrouter_base_url(settings.OPENROUTER_BASE_URL)
     headers = _openrouter_headers()
+    extra_body: dict = {"provider": {"allow_fallbacks": True}}
+    # On the primary call, let OpenRouter fail over across 2 independent free models server-side
+    # in a single request so upstream 429s never waste extra client round-trips or RPM quota.
+    if not for_fallback:
+        edge_fallbacks = _server_fallback_models(model_name, limit=2)
+        if edge_fallbacks:
+            extra_body["models"] = edge_fallbacks
     return ChatOpenAI(
         model=model_name,
         api_key=settings.OPENROUTER_API_KEY.strip(),
         base_url=base_url,
         temperature=0.2,
-        max_tokens=4096,
+        max_tokens=2048,
         timeout=settings.LLM_TIMEOUT_SECONDS,
         # Fail fast so bounded fallback immediately rotates to the next free model on 429/503.
         max_retries=0,
         default_headers=headers or None,
+        extra_body=extra_body,
     )
 
 
@@ -268,13 +304,28 @@ def _build_fallback_candidates(failed_model: str) -> list[str]:
     return merged
 
 
+def _error_summary(exc: Exception) -> str:
+    """Compact diagnostic string capturing OpenRouter's upstream provider metadata when present."""
+    parts = [type(exc).__name__]
+    body = getattr(exc, "body", None)
+    if body:
+        parts.append(f"body={str(body)[:400]}")
+    else:
+        resp_obj = getattr(exc, "response", None)
+        if resp_obj is not None:
+            parts.append(f"status={getattr(resp_obj, 'status_code', '?')} body={resp_obj.text[:400]}")
+        else:
+            parts.append(str(exc)[:400])
+    return " ".join(parts)
+
+
 def invoke_with_fallback(
     msgs: list,
     *,
     retry_keywords: tuple[str, ...] = (
         "404", "410", "not found", "no endpoints", "end of life", "gone", "not supported",
         "tool", "unknown model", "timeout", "timed out", "readtimeout",
-        "429", "rate", "502", "503", "overloaded", "provider returned error",
+        "429", "rate", "502", "503", "529", "overloaded", "provider returned error",
     ),
     max_fallbacks: int = MAX_FALLBACK_ATTEMPTS,
 ):
@@ -286,6 +337,7 @@ def invoke_with_fallback(
     except Exception as e:
         msg_l = str(e).lower()
         if max_fallbacks > 0 and any(k in msg_l for k in retry_keywords):
+            is_rate_limit = "429" in msg_l or "rate" in msg_l
             attempts = 0
             for fb in _build_fallback_candidates(active_model):
                 if attempts >= max_fallbacks:
@@ -293,11 +345,13 @@ def invoke_with_fallback(
                 if time.monotonic() - started >= total_budget:
                     logging_service.warning("Gria fallback budget (%.0fs) exhausted", total_budget)
                     break
+                if is_rate_limit and RATE_LIMIT_BACKOFF_SECONDS > 0:
+                    time.sleep(RATE_LIMIT_BACKOFF_SECONDS)
                 attempts += 1
                 try:
                     logging_service.warning(
                         "Gria %s failed (%s), retrying OpenRouter fallback %d/%d: %s",
-                        active_model, type(e).__name__, attempts, max_fallbacks, fb,
+                        active_model, _error_summary(e), attempts, max_fallbacks, fb,
                     )
                     fb_llm = _make_llm(fb, for_fallback=True)
                     fb_exec = _create_agent(fb_llm)
@@ -305,7 +359,9 @@ def invoke_with_fallback(
                     logging_service.info("Gria live OpenRouter fallback %s succeeded", fb)
                     return resp
                 except Exception as fe:
-                    logging_service.warning("Gria OpenRouter fallback %s also failed: %s", fb, str(fe)[:300])
+                    fe_l = str(fe).lower()
+                    is_rate_limit = "429" in fe_l or "rate" in fe_l
+                    logging_service.warning("Gria OpenRouter fallback %s also failed: %s", fb, _error_summary(fe))
         raise
 
 
