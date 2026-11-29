@@ -89,3 +89,56 @@ def test_quota_dependency_raises_429_with_retry_after(quota):
     assert excinfo.value.status_code == 429
     assert "Retry-After" in excinfo.value.headers
     rate_limit.reset()
+
+
+def test_public_mode_quota_isolates_by_client_ip(quota):
+    """In public mode all users share id='public', so quotas must isolate by client IP."""
+    from core import rate_limit
+    from routers.gria import enforce_ai_quota
+    from starlette.datastructures import Headers
+    from starlette.requests import Request
+
+    def request_for(host, forwarded=None):
+        headers = {"x-forwarded-for": forwarded} if forwarded else {}
+        scope = {"type": "http", "headers": Headers(headers).raw, "client": (host, 1234)}
+        return Request(scope)
+
+    public_user = {"id": "public"}
+    enforce_ai_quota(request_for("10.0.0.1"), public_user)
+    enforce_ai_quota(request_for("10.0.0.1"), public_user)
+    with pytest.raises(Exception) as excinfo:
+        enforce_ai_quota(request_for("10.0.0.1"), public_user)
+    assert excinfo.value.status_code == 429
+
+    # A second client IP (or distinct X-Forwarded-For) still has its own budget.
+    enforce_ai_quota(request_for("10.0.0.2"), public_user)
+    enforce_ai_quota(request_for("10.0.0.1", forwarded="203.0.113.9, 10.0.0.1"), public_user)
+    rate_limit.reset()
+
+
+def test_report_endpoints_enforce_ai_quota(api, example, quota, monkeypatch):
+    """AI-backed report creation must respect AI_RATE_LIMIT_PER_MINUTE."""
+    from agents import gria_agent
+    from core import rate_limit
+
+    monkeypatch.setattr(gria_agent, "agent_executor", None)
+    rate_limit.reset()
+
+    scored = api.post("/api/v1/predictions/from-inputs", json=example).json()
+    base_payload = {
+        "inputs": example,
+        "expected_model_sha256": scored["model_sha256"],
+        "expected_probability": scored["model_probability"],
+    }
+
+    # Non-AI report does not consume AI quota.
+    for _ in range(3):
+        resp = api.post("/api/v1/reports/assessments", json={**base_payload, "include_gria": False})
+        assert resp.status_code == 201
+
+    # AI-backed reports share the 2/min quota from the fixture.
+    assert api.post("/api/v1/reports/historical", json={"county_name": "Nakuru", "month": "2024-05"}).status_code == 201
+    assert api.post("/api/v1/reports/assessments", json={**base_payload, "include_gria": True}).status_code == 201
+    blocked = api.post("/api/v1/reports/historical", json={"county_name": "Nakuru", "month": "2024-05"})
+    assert blocked.status_code == 429
+    rate_limit.reset()

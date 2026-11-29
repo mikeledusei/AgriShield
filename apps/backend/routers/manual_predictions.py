@@ -1,6 +1,7 @@
 """Predict from a complete, user-supplied feature vector, without fallback data."""
 import csv
 import io
+import itertools
 import json
 import math
 from xml.sax.saxutils import escape
@@ -77,26 +78,20 @@ def score_vector(county: str, period: str, vector: dict) -> dict:
         raise HTTPException(status_code=503, detail="The model could not evaluate these inputs. No substitute score has been generated.") from exc
     contributions = None
     try:
-        # XGBClassifier (sklearn wrapper) exposes the booster via get_booster(), not booster_
-        booster = None
+        raw = None
         if hasattr(engine.model, 'get_booster'):
-            try:
-                booster = engine.model.get_booster()
-            except Exception:
-                booster = None
-        elif hasattr(engine.model, 'booster_'):
-            booster = engine.model.booster_
-        if booster is not None:
             import xgboost as xgb  # local import to keep cold-start light
             dmat = xgb.DMatrix(frame, enable_categorical=False)
-            raw = booster.predict(dmat, pred_contribs=True)[0]
-            if len(raw) == len(engine.feature_cols) + 1 and all(math.isfinite(float(v)) for v in raw):
-                labels = {item['key']: item['label'] for item in FEATURES}
-                contributions = {'baseline_log_odds': float(raw[-1]),
-                                 'values': sorted([{'feature': name, 'label': labels.get(name, 'Time of year (sine)' if name == 'month_sin' else 'Time of year (cosine)' if name == 'month_cos' else name),
-                                                    'value': float(vector[name]), 'contribution': float(value)}
-                                                   for name, value in zip(engine.feature_cols, raw[:-1], strict=False)],
-                                                  key=lambda item: abs(item['contribution']), reverse=True)}
+            raw = engine.model.get_booster().predict(dmat, pred_contribs=True)[0]
+        elif hasattr(engine.model, 'booster_'):
+            raw = engine.model.booster_.predict(frame, pred_contrib=True)[0]
+        if raw is not None and len(raw) == len(engine.feature_cols) + 1 and all(math.isfinite(float(v)) for v in raw):
+            labels = {item['key']: item['label'] for item in FEATURES}
+            contributions = {'baseline_log_odds': float(raw[-1]),
+                             'values': sorted([{'feature': name, 'label': labels.get(name, 'Time of year (sine)' if name == 'month_sin' else 'Time of year (cosine)' if name == 'month_cos' else name),
+                                                'value': float(vector[name]), 'contribution': float(value)}
+                                               for name, value in zip(engine.feature_cols, raw[:-1], strict=False)],
+                                              key=lambda item: abs(item['contribution']), reverse=True)}
     except Exception:
         # Explanation failure must not become invented zero contributions.
         contributions = None
@@ -167,7 +162,7 @@ async def predict_csv(file: UploadFile = File(...), user: dict = Depends(get_cur
         reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
         if not reader.fieldnames or len(reader.fieldnames) != len(set(reader.fieldnames)):
             raise ValueError("CSV headers must be present and unique.")
-        rows = list(reader)
+        rows = list(itertools.islice(reader, 2))
         if len(rows) != 1 or None in rows[0]:
             raise ValueError("Provide exactly one complete observation row.")
         req = ManualPredictionRequest.model_validate(rows[0])
@@ -382,6 +377,7 @@ def predict_measurements(req: RawObservationRequest, user: dict = Depends(get_cu
         "farming_ratio": round(req.farming_households / (req.total_households + 1.0), 4),
         "livestock_share": round(req.livestock_households / (req.crop_households + req.livestock_households + 1.0), 4),
         "irrigation_ratio": round(req.irrigation_households / (req.farming_households + 1.0), 4),
+        "accept_extrapolation": req.accept_extrapolation,
     }
     try:
         validated = ManualPredictionRequest.model_validate(vector)

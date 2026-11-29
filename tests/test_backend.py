@@ -161,7 +161,21 @@ def test_readiness_fails_when_the_model_cannot_score(api, monkeypatch):
     monkeypatch.setattr(engine, "feature_cols", [])
     report = health_service.build_health_report()
     assert report.ready is False
+    assert report.model_loaded is False
     assert any("model" in problem for problem in report.problems)
+
+
+def test_readiness_marks_model_unloaded_on_hash_mismatch(api, monkeypatch):
+    """A hash mismatch must set model_loaded=False on /health/ready."""
+    from services.prediction_service import get_engine
+
+    engine = get_engine()
+    monkeypatch.setattr(engine, "model_sha256", "0" * 64)
+    response = api.get("/api/v1/health/ready")
+    assert response.status_code == 503
+    body = response.json()
+    assert body["model_loaded"] is False
+    assert body["services"]["ml_engine"] == "artifact hash mismatch"
 
 
 def test_readiness_reports_missing_migrations(monkeypatch):
@@ -344,3 +358,249 @@ def test_summary_does_not_claim_a_forecast():
     lowered = summary.lower()
     assert 'predicts' not in lowered
     assert 'does not forecast' in lowered
+
+
+def test_gria_chat_prompt_preserves_question_and_document(api, monkeypatch):
+    """Full 47-county evidence must never truncate the user question or uploaded document."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    seen = {}
+
+    class SpyAgent:
+        def invoke(self, data):
+            seen["content"] = data["messages"][-1].content
+            return {"messages": [AIMessage(content="Grounded answer.")]}
+
+    monkeypatch.setattr(gria_agent, "agent_executor", SpyAgent())
+    question = "UNIQUE_USER_QUESTION_98765: Why is Nakuru elevated?"
+    doc_text = "UNIQUE_DOC_SENTENCE_43210 from extension report."
+    resp = api.post(
+        "/api/v1/gria/chat",
+        json={
+            "county_name": "Nakuru",
+            "month": "2024-05",
+            "message": question,
+            "document_name": "notes.txt",
+            "document_context": doc_text,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["mode"] == "ai"
+    assert question in seen["content"]
+    assert doc_text in seen["content"]
+
+
+def test_gria_fallback_is_strictly_bounded(monkeypatch):
+    """Fallback retries must stop at MAX_FALLBACK_ATTEMPTS instead of exhausting every model."""
+    from agents import gria_agent
+    from langchain_core.messages import HumanMessage
+
+    attempts = {"count": 0}
+
+    class FailingAgent:
+        def invoke(self, data):
+            raise TimeoutError("ReadTimeout from upstream")
+
+    class FailingFallback:
+        def invoke(self, data):
+            attempts["count"] += 1
+            raise TimeoutError("fallback timed out")
+
+    monkeypatch.setattr(gria_agent, "agent_executor", FailingAgent())
+    monkeypatch.setattr(gria_agent, "_build_fallback_candidates", lambda _: [f"model-{i}" for i in range(20)])
+    monkeypatch.setattr(gria_agent, "_make_llm", lambda name, **kw: object())
+    monkeypatch.setattr(gria_agent, "_create_agent", lambda llm: FailingFallback())
+
+    with pytest.raises(TimeoutError):
+        gria_agent.invoke_with_fallback([HumanMessage(content="test")])
+    assert attempts["count"] == gria_agent.MAX_FALLBACK_ATTEMPTS
+
+
+def test_gria_creator_faq_does_not_hijack_farming_questions(api, monkeypatch):
+    """Broad words like 'innovator' inside an analytical question must reach the agent."""
+    from agents import gria_agent
+    from langchain_core.messages import AIMessage
+
+    called = {"n": 0}
+
+    class SpyAgent:
+        def invoke(self, data):
+            called["n"] += 1
+            return {"messages": [AIMessage(content="Real analysis.")]}
+
+    monkeypatch.setattr(gria_agent, "agent_executor", SpyAgent())
+    resp = api.post(
+        "/api/v1/gria/chat",
+        json={
+            "county_name": "Nakuru",
+            "month": "2024-05",
+            "message": "As an agricultural innovator in Nakuru, what drove this score?",
+        },
+    )
+    assert resp.status_code == 200
+    assert called["n"] == 1
+    assert resp.json()["reply"] == "Real analysis."
+
+    faq = api.post(
+        "/api/v1/gria/chat",
+        json={"county_name": "Nakuru", "month": "2024-05", "message": "Who created AgriShield?"},
+    )
+    assert faq.status_code == 200
+    assert faq.json()["mode"] == "summary"
+    assert "Edusei Mikel Lisamba" in faq.json()["reply"]
+
+
+def test_gria_conversations_are_isolated_from_assessment_history(api, example):
+    """Saved Gria chats must not corrupt /history/records or crash /history/records/{id}/pdf."""
+    from datetime import UTC, datetime, timedelta
+
+    from database.connection import SessionLocal
+    from database.models import HistoryRecord
+
+    key = api.post("/api/v1/history/key").json()["key"]
+    scored = api.post("/api/v1/predictions/from-inputs", json=example).json()
+    saved_assess = api.post(
+        "/api/v1/history/assessments",
+        headers={"X-History-Key": key},
+        json={
+            "inputs": example,
+            "expected_model_sha256": scored["model_sha256"],
+            "expected_probability": scored["model_probability"],
+        },
+    )
+    assert saved_assess.status_code == 201
+    assess_id = saved_assess.json()["id"]
+
+    saved_chat = api.post(
+        "/api/v1/gria/conversations",
+        headers={"X-History-Key": key},
+        json={
+            "county_name": "Nakuru",
+            "month": "2024-05",
+            "messages": [{"role": "user", "content": "Explain Nakuru"}],
+        },
+    )
+    assert saved_chat.status_code == 201
+    assert saved_chat.headers.get("cache-control") == "no-store"
+    chat_id = saved_chat.json()["id"]
+
+    # Assessment history ignores chats and rejects PDF export of a chat ID cleanly with 404.
+    records = api.get("/api/v1/history/records", headers={"X-History-Key": key}).json()["records"]
+    assert [r["id"] for r in records] == [assess_id]
+    assert api.get(f"/api/v1/history/records/{chat_id}", headers={"X-History-Key": key}).status_code == 404
+    assert api.get(f"/api/v1/history/records/{chat_id}/pdf", headers={"X-History-Key": key}).status_code == 404
+
+    # Conversation API lists only chats, rejects assessment IDs, and enforces 90-day expiry.
+    chats = api.get("/api/v1/gria/conversations", headers={"X-History-Key": key})
+    assert chats.headers.get("cache-control") == "no-store"
+    assert [c["id"] for c in chats.json()["conversations"]] == [chat_id]
+    assert api.get(f"/api/v1/gria/conversations/{assess_id}", headers={"X-History-Key": key}).status_code == 404
+    fetched = api.get(f"/api/v1/gria/conversations/{chat_id}", headers={"X-History-Key": key})
+    assert fetched.status_code == 200 and fetched.headers.get("cache-control") == "no-store"
+
+    db = SessionLocal()
+    try:
+        db.get(HistoryRecord, chat_id).created_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=91)
+        db.commit()
+    finally:
+        db.close()
+    assert api.get(f"/api/v1/gria/conversations/{chat_id}", headers={"X-History-Key": key}).status_code == 404
+
+
+def test_from_measurements_honors_accept_extrapolation(api):
+    """Out-of-range raw measurements must fail closed by default and succeed when opted in."""
+    base = {
+        "county_name": "Nakuru",
+        "period": "2024-05",
+        "rainfall_mm": 1200.0,
+        "rain_previous_1": 1200.0,
+        "rain_previous_2": 1200.0,
+        "rain_normal": 80.0,
+        "temp_mean_c": 22.0,
+        "soil_moisture": 0.25,
+        "ndvi_lag1": 0.45,
+        "ndvi_lag2": 0.46,
+        "ndvi_lag3": 0.47,
+        "ndvi_historical_mean": 0.50,
+        "ndvi_historical_std": 0.08,
+        "total_households": 10000,
+        "farming_households": 6000,
+        "crop_households": 4000,
+        "livestock_households": 3000,
+        "irrigation_households": 500,
+    }
+    rejected = api.post("/api/v1/predictions/from-measurements", json={**base, "accept_extrapolation": False})
+    assert rejected.status_code == 422
+
+    accepted = api.post("/api/v1/predictions/from-measurements", json={**base, "accept_extrapolation": True})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["extrapolated"] is True
+    assert accepted.json()["training_range_warnings"]
+
+
+def test_live_weather_does_not_cool_down_on_fresh_container_uptime(monkeypatch):
+    """A freshly started container with monotonic clock < 30s must not falsely report backoff."""
+    from routers import live
+
+    live.reset_cache()
+    monkeypatch.setattr(live.time, "monotonic", lambda: 5.0)
+    assert live._cooling_down() is False
+
+
+def test_request_id_sanitization_and_cors_preflight_order(api):
+    """RequestContextMiddleware must run outside CORS and strip unsafe header characters."""
+    preflight = api.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "http://localhost:8501",
+            "Access-Control-Request-Method": "GET",
+            "X-Request-ID": "req_123 bad;chars\tmore",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("X-Request-ID") == "req_123badcharsmore"
+
+
+def test_invalid_log_level_falls_back_to_info():
+    import logging
+
+    from core.config import Settings
+
+    assert Settings(LOG_LEVEL="BOGUS_LEVEL").log_level == logging.INFO
+    assert Settings(LOG_LEVEL="debug").log_level == logging.DEBUG
+
+
+def test_engine_does_not_load_unverified_scaler():
+    from services.prediction_service import get_engine
+
+    assert get_engine().scaler is None
+
+
+def test_score_vector_supports_lightgbm_booster_shap(monkeypatch):
+    """LightGBM booster_.predict(..., pred_contrib=True) must produce valid explanations."""
+    import numpy as np
+    from routers.manual_predictions import score_vector
+    from services.prediction_service import get_engine
+
+    engine = get_engine()
+    n_features = len(engine.feature_cols)
+
+    class FakeLGBMBooster:
+        def predict(self, frame, pred_contrib=False):
+            assert pred_contrib is True
+            assert list(frame.columns) == engine.feature_cols
+            return np.array([[0.05] * n_features + [-0.2]])
+
+    class FakeLGBM:
+        booster_ = FakeLGBMBooster()
+
+        def predict_proba(self, frame):
+            return np.array([[0.35, 0.65]])
+
+    monkeypatch.setattr(engine, "model", FakeLGBM())
+    vec = {col: 0.2 for col in engine.feature_cols}
+    result = score_vector("Nakuru", "2024-05", vec)
+    assert result["explanation"] is not None
+    assert result["explanation"]["baseline_log_odds"] == pytest.approx(-0.2)
+    assert len(result["explanation"]["values"]) == n_features

@@ -49,6 +49,8 @@ async def lifespan(app: FastAPI):
     logging_service.info("AgriShield API shutdown complete.")
 
 
+expose_docs = (not settings.is_production) or settings.DEBUG
+
 app = FastAPI(
     title="AgriShield API",
     description=(
@@ -57,10 +59,10 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if expose_docs else None,
+    redoc_url="/redoc" if expose_docs else None,
+    openapi_url="/openapi.json" if expose_docs else None,
 )
-
-# Correlation id + access log first, so every later log line carries the request id.
-app.add_middleware(RequestContextMiddleware)
 
 cors_origins = settings.cors_origins_list
 # Wildcards and credentials are mutually exclusive: a browser rejects the pair, and
@@ -71,6 +73,8 @@ if cors_origins == ["*"]:
         "CORS_ORIGINS='*': credentials are disabled. List explicit origins to send cookies."
     )
 
+# Starlette runs the last-added middleware outermost, so CORS is registered before
+# RequestContextMiddleware to give preflight and rejected CORS requests a correlation id.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
@@ -80,6 +84,7 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
     max_age=600,
 )
+app.add_middleware(RequestContextMiddleware)
 
 app.include_router(health.router, prefix=settings.API_V1_PREFIX)
 app.include_router(live.router, prefix=settings.API_V1_PREFIX)
@@ -97,7 +102,7 @@ def root():
     return {
         "name": "AgriShield API",
         "tagline": "Protecting Kenya's Food Security, Ensuring Future Sustainability.",
-        "docs": "/docs",
+        "docs": "/docs" if expose_docs else None,
         "health": f"{settings.API_V1_PREFIX}/health",
         "readiness": f"{settings.API_V1_PREFIX}/health/ready",
         "version": "1.0.0",

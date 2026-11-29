@@ -105,3 +105,32 @@ def test_dockerfile_copies_only_files_that_exist():
             if not (ROOT / source).exists():
                 missing.append(source)
     assert not missing, f'Dockerfile COPY sources do not exist: {missing}'
+
+
+def test_backend_dockerfile_runtime_deps_include_champion_requirements():
+    """The awk filter in apps/backend/Dockerfile must keep runtime deps like xgboost."""
+    req_lines = (ROOT / 'apps' / 'backend' / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+    runtime_lines = []
+    skip = False
+    for line in req_lines:
+        if line.startswith('# ----- Data pipeline') or line.startswith('# ----- Test and lint'):
+            skip = True
+        elif line.startswith('# ----- '):
+            skip = False
+        if not skip:
+            runtime_lines.append(line)
+    runtime_pkgs = set()
+    for line in runtime_lines:
+        match = PIN.match(line.split('#', 1)[0].strip())
+        if match:
+            runtime_pkgs.add(match.group(1).lower())
+    required_runtime = {
+        'fastapi', 'pydantic', 'httpx', 'scikit-learn', 'joblib',
+        'xgboost', 'lightgbm', 'shap', 'pandas', 'numpy',
+        'sqlalchemy', 'psycopg2-binary', 'alembic',
+        'pdfplumber', 'python-docx', 'reportlab',
+    }
+    missing = required_runtime - runtime_pkgs
+    assert not missing, f'Runtime Docker image missing dependencies: {sorted(missing)}'
+    assert 'pytest' not in runtime_pkgs and 'ruff' not in runtime_pkgs
+

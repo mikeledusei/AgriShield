@@ -23,9 +23,10 @@ httpx==0.28.1
 starlette==1.10.0
 
 # ----- Model inference -----
-# The champion artifact was fitted with this scikit-learn version; keep it exact.
+# The champion artifact is XGBoost (fitted with this scikit-learn/xgboost stack); keep pins exact.
 scikit-learn==1.9.0
 joblib==1.6.0
+xgboost==3.2.0
 lightgbm==4.7.0
 shap==0.51.0
 pandas==3.1.1
@@ -54,7 +55,6 @@ reportlab==5.1.0
 matplotlib==3.11.2
 seaborn==0.13.2
 openpyxl==3.1.5          # KNBS .xlsx source in data_pipeline/data/external
-xgboost==3.2.0           # compared against LightGBM in the research notebooks
 ipykernel==7.4.0         # to run data_pipeline/notebooks and ml-models/notebooks
 jupyter-client==8.10.0   # notebook client
 nbformat==5.11.1         # notebook format

@@ -28,7 +28,7 @@ user-supplied feature vectors, can derive features from raw measurements, extrac
 reviewed document text, serves historical county views, and generates
 capability-protected snapshot reports and PDFs. A missing, unreadable or hash-mismatched
 model artifact makes scoring unavailable (503) rather than substituted. Unsafe legacy
-endpoints return 410 and are listed one path at a time rather than behind a catch-all.
-Optional external services — Supabase identity, NVIDIA NIM for Gria, Open-Meteo for live
+endpoints have been removed from the API router (returning 404).
+Optional external services — NVIDIA NIM for Gria and Open-Meteo for live
 weather — degrade to a labelled unavailable state rather than a fabricated one, and are
 not exercised by the test suite, which runs fully offline.

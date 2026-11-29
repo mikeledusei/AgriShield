@@ -75,14 +75,20 @@ jobs:
       - name: Build the API image
         run: docker build -f apps/backend/Dockerfile -t agrishield-api:ci .
 
-      - name: Import the app inside the image
+      - name: Verify app, model loading and readiness inside the image
         run: |
-          docker run --rm agrishield-api:ci python -c "
+          docker run --rm -e DATABASE_URL=sqlite:////tmp/ci.db agrishield-api:ci sh -c '
+            alembic upgrade head &&
+            python seed_counties.py &&
+            python -c "
           import main
-          print('app import OK:', main.app.title)
-          "
-
-      - name: Apply migrations inside the image
-        run: |
-          docker run --rm -e DATABASE_URL=sqlite:////tmp/ci.db agrishield-api:ci \
-            sh -c 'alembic upgrade head && alembic downgrade base'
+          from agents import gria_agent
+          from services.health_service import build_health_report
+          report = build_health_report()
+          assert report.ready, f\"container readiness failed: {report.problems}\"
+          assert report.model_loaded, report.services
+          assert report.database_connected, report.services
+          print(\"container readiness OK:\", main.app.title, report.services)
+          " &&
+            alembic downgrade base
+          '

@@ -1,5 +1,6 @@
 """Per-request correlation id, access logging and unhandled-error reporting."""
 import logging
+import re
 import time
 import uuid
 
@@ -9,17 +10,20 @@ from starlette.requests import Request
 
 logger = logging.getLogger("agrishield.access")
 HEADER = "X-Request-ID"
+_SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._-]")
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Bind an id to every request and emit one structured access line.
 
     An inbound ``X-Request-ID`` is preserved so a proxy or client can correlate,
-    but it is truncated: it is user input that ends up in log lines.
+    but it is sanitized and truncated so user input cannot forge log lines or
+    inject response headers.
     """
 
     async def dispatch(self, request: Request, call_next):
-        incoming = (request.headers.get(HEADER) or "").strip()[:64]
+        raw_incoming = (request.headers.get(HEADER) or "").strip()
+        incoming = _SAFE_ID_RE.sub("", raw_incoming)[:64]
         request_id = incoming or uuid.uuid4().hex[:16]
         token = request_id_var.set(request_id)
         started = time.perf_counter()

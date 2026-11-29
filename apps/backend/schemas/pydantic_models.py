@@ -31,8 +31,8 @@ class GriaChatResponse(BaseModel):
     plain_summary: str | None = None
 
 class GriaChatSaveRequest(BaseModel):
-    county_name: str | None = None
-    month: str | None = None
+    county_name: str | None = Field(default=None, max_length=100)
+    month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     messages: list[GriaChatHistoryItem] = Field(min_length=1, max_length=100)
 
 class GriaChatSaveResponse(BaseModel):

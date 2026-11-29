@@ -12,6 +12,9 @@ services:
     branch: main
     rootDir: .
     buildCommand: pip install --upgrade pip && pip install -r apps/backend/requirements.txt
+    # Note: Render's free plan does not run preDeployCommand. Upgrade to a paid plan (e.g. starter)
+    # to run migrations as a release hook, or run `alembic upgrade head && python seed_counties.py`
+    # from CI before deploying.
     preDeployCommand: cd apps/backend && alembic upgrade head && python seed_counties.py
     startCommand: cd apps/backend && uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/v1/health/ready
@@ -28,8 +31,10 @@ services:
         value: INFO
       - key: PUBLIC_MODE
         value: "True"
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: "20"
       - key: NVIDIA_MODEL
-        value: mistralai/mistral-large-4-1t-a52b
+        value: nvidia/llama-3.1-nemotron-nano-8b-v1
       # --- Must be set in Render Dashboard (sync: false) ---
       - key: CORS_ORIGINS
         sync: false
