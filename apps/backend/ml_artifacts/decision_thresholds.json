@@ -1,0 +1,14 @@
+{
+  "selection_split": "2022-2023 temporal validation",
+  "default_threshold": 0.5,
+  "validation_f1_thresholds": {
+    "Logistic Regression": 0.42,
+    "Random Forest": 0.31,
+    "XGBoost": 0.23,
+    "LightGBM": 0.38
+  },
+  "early_stopping_iterations": {
+    "XGBoost": 1189,
+    "LightGBM": 781
+  }
+}

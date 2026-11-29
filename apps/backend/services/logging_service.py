@@ -57,7 +57,7 @@ BANNER = f"""{COLORS['banner_line']}──────────────�
 {COLORS['banner_title']}{BOLD}  ██╔══██║██║   ██║██╔══██╗██║  ╚════██║██╔══██║██║██╔══╝  ██║     ██║  ██║{RESET}
 {COLORS['banner_title']}{BOLD}  ██║  ██║╚██████╔╝██║  ██║██║  ███████║██║  ██║██║███████╗███████╗██████╔╝{RESET}
 {COLORS['banner_line']}────────────────────────────────────────────────────────────────{RESET}
-{COLORS['banner_sub']}  🌿  Neon PostgreSQL  ·  XGBoost Champion (val F1 0.8689)  ·  Real-time SHAP  ·  Open-Meteo live{RESET}
+{COLORS['banner_sub']}  🌿  Neon PostgreSQL  ·  XGBoost Champion (val AUC 0.9731)  ·  Real-time SHAP  ·  Open-Meteo live{RESET}
 {COLORS['banner_line']}────────────────────────────────────────────────────────────────{RESET}"""
 
 

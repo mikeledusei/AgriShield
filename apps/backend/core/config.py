@@ -67,8 +67,8 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: int = 30
     AI_RATE_LIMIT_PER_MINUTE: int = 0
 
-    # Champion is selected on 2022-2023 validation F1 (XGBoost 0.8689 beats LightGBM 0.8588).
-    # 2024-2025 is not an independent holdout — LightGBM's 0.5769 > 0.5389 there does not re-pick the champion.
+    # Champion is selected on 2022-2023 validation (XGBoost #1: LogLoss 0.1906, ROC-AUC 0.9731, F1 0.8481).
+    # 2024-2025 is the untouched holdout evaluation split (XGBoost F1 0.6230, ROC-AUC 0.9857, LogLoss 0.0943).
     MODEL_PATH: Path = BACKEND_DIR / "ml_artifacts" / "champion_model.joblib"
     REQUIRE_MODEL_HASH: bool = True
 
