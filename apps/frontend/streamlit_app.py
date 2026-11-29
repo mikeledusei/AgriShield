@@ -933,26 +933,45 @@ else:
 
     st.markdown("""
     <style>
-    /* --- Gria editorial studio styling (matches AgriShield botanical system) --- */
+    /* --- Full-viewport Gria Chat Studio (edge-to-edge top-to-bottom layout) --- */
+    section.main > div.block-container,
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 0.75rem !important;
+        padding-bottom: 0.65rem !important;
+        padding-left: 1.55rem !important;
+        padding-right: 1.55rem !important;
+        max-width: 100% !important;
+    }
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+        height: 2.5rem !important;
+    }
     .gria-topbar {
-        display: flex; align-items: flex-end; justify-content: space-between;
-        gap: 16px; flex-wrap: wrap;
-        padding-bottom: 14px; margin-bottom: 18px;
-        border-bottom: 1px solid #e1eae0;
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 14px; flex-wrap: wrap;
+        padding: 0 2px 10px; margin-bottom: 12px;
+        border-bottom: 1px solid #dfeae0;
+    }
+    .gria-topbar-left {
+        display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    }
+    .gria-topbar-kicker {
+        font-size: 0.67rem; font-weight: 700; letter-spacing: 0.15em;
+        text-transform: uppercase; color: #628168;
     }
     .gria-topbar-title {
-        font-family: 'DM Serif Display', serif; font-size: 2.05rem;
-        line-height: 1.08; color: #173e2c; margin: 4px 0 0; letter-spacing: -0.02em;
+        font-family: 'DM Serif Display', serif; font-size: 1.72rem;
+        line-height: 1.05; color: #173e2c; margin: 0; letter-spacing: -0.02em;
     }
     .gria-topbar-sub {
-        color: #5f7464; font-size: 0.9rem; margin: 4px 0 0;
+        color: #5f7464; font-size: 0.85rem; margin: 0;
     }
     .gria-status-group {
         display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
     }
     .gria-status-pill {
-        display: inline-flex; align-items: center; gap: 7px;
-        padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 5px 11px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
         border: 1px solid #d7e5d2; background: #ffffff; color: #245335;
         white-space: nowrap;
     }
@@ -960,100 +979,179 @@ else:
         background: #f3f5f1; border-color: #dde3da; color: #536457;
     }
     .gria-status-pill.scope {
-        background: #f2f8ee; border-color: #cce0c4; color: #1d4e31;
+        background: #eef6e9; border-color: #c8dfc0; color: #1a4b2e;
     }
     .gria-status-dot {
         width: 7px; height: 7px; border-radius: 50%; background: #2f7a49; display: inline-block;
     }
     .gria-status-pill.summary .gria-status-dot { background: #8a9b8d; }
-    .gria-evidence-off-note {
-        background: #f7faf5; border: 1px dashed #cdddc6; border-radius: 12px;
-        padding: 12px 13px; margin-top: 8px; font-size: 0.8rem; line-height: 1.5; color: #4d6754;
+
+    /* Left Main Pane: Full-height Chat Studio Shell (true flexbox — never clips composer) */
+    [class*="st-key-gria_chat_shell"] {
+        background: #ffffff !important;
+        border: 1px solid #dce6d8 !important;
+        border-radius: 18px !important;
+        padding: 0 !important;
+        box-shadow: 0 6px 24px rgba(23, 62, 44, 0.045) !important;
+        height: calc(100vh - 122px) !important;
+        min-height: 520px !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0 !important;
+    }
+    [class*="st-key-gria_chat_shell"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_thread"]),
+    [class*="st-key-gria_chat_shell"] > [class*="st-key-gria_thread"] {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .gria-shell-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; padding: 11px 18px;
+        background: #f8fbf6; border-bottom: 1px solid #e6efe3;
+    }
+    .gria-shell-head-left {
+        display: inline-flex; align-items: center; gap: 9px;
+        font-size: 0.84rem; font-weight: 600; color: #173e2c;
+    }
+    .gria-shell-head-meta {
+        display: inline-flex; align-items: center; gap: 7px;
+        font-size: 0.74rem; color: #5c7261; font-weight: 500;
+    }
+    .gria-shell-pill {
+        padding: 2px 9px; border-radius: 999px; font-size: 0.71rem; font-weight: 600;
+        background: #e9f3e4; color: #215435;
+    }
+    .gria-shell-pill.muted {
+        background: #eff3ee; color: #586c5d;
     }
 
-    /* Empty-state welcome hero */
+    /* Middle Scrollable Thread Area — flexes dynamically to fill all remaining vertical space */
+    [class*="st-key-gria_thread"] {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        overflow-y: auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 18px 22px 14px !important;
+        scrollbar-width: thin;
+        scrollbar-color: #c8dbc2 transparent;
+    }
+    [class*="st-key-gria_thread"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_empty_wrap"]),
+    [class*="st-key-gria_thread"] > [class*="st-key-gria_empty_wrap"] {
+        margin-top: auto !important;
+        margin-bottom: auto !important;
+    }
+
+    /* Pinned Bottom Composer Dock */
+    [class*="st-key-gria_chat_shell"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_composer_dock"]),
+    [class*="st-key-gria_chat_shell"] > [class*="st-key-gria_composer_dock"] {
+        flex: 0 0 auto !important;
+        margin-top: auto !important;
+    }
+    [class*="st-key-gria_composer_dock"] {
+        background: #fafcf8 !important;
+        border-top: 1px solid #e6efe3 !important;
+        padding: 10px 18px 11px !important;
+        gap: 0.35rem !important;
+    }
+    .gria-composer-hint {
+        font-size: 0.72rem; color: #6c8070; text-align: center;
+        margin: 2px 0 0; line-height: 1.35;
+    }
+
+    /* Empty-state welcome hero (cleanly proportioned inside full-height shell) */
     .gria-welcome {
-        background: linear-gradient(180deg, #ffffff 0%, #f9fbf7 100%);
-        border: 1px solid #e1eae0; border-radius: 18px;
-        padding: 34px 32px 26px; text-align: center;
-        margin-bottom: 14px;
-        box-shadow: 0 4px 18px rgba(23, 62, 44, 0.03);
+        background: linear-gradient(180deg, #fafcf9 0%, #f3f8f0 100%);
+        border: 1px solid #e1ebe0; border-radius: 16px;
+        padding: 26px 26px 22px; text-align: center;
+        margin: 8px auto 16px; max-width: 680px;
     }
     .gria-welcome-emblem {
-        width: 52px; height: 52px; border-radius: 16px;
-        background: #173e2c; margin: 0 auto 14px;
+        width: 48px; height: 48px; border-radius: 14px;
+        background: #173e2c; margin: 0 auto 12px;
         display: flex; align-items: center; justify-content: center;
         box-shadow: 0 6px 16px rgba(23, 62, 44, 0.16);
     }
     .gria-welcome h3 {
-        font-family: 'DM Serif Display', serif; font-size: 1.55rem;
-        color: #173e2c; margin: 0 0 8px; font-weight: 400; letter-spacing: -0.015em;
+        font-family: 'DM Serif Display', serif; font-size: 1.48rem;
+        color: #173e2c; margin: 0 0 6px; font-weight: 400; letter-spacing: -0.015em;
     }
     .gria-welcome p {
-        color: #5f7363; font-size: 0.92rem; line-height: 1.55;
-        max-width: 500px; margin: 0 auto;
+        color: #5a7060; font-size: 0.89rem; line-height: 1.52;
+        max-width: 520px; margin: 0 auto;
+    }
+    .gria-starter-label {
+        font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em;
+        text-transform: uppercase; color: #67836d;
+        margin: 4px 0 8px; text-align: center;
     }
 
     /* Starter prompt cards */
     [class*="st-key-gria_chip_"] button {
         background: #ffffff !important;
-        border: 1px solid #dde7d9 !important;
-        border-radius: 13px !important;
+        border: 1px solid #dae6d6 !important;
+        border-radius: 12px !important;
         color: #1c3f2b !important;
         text-align: left !important;
         justify-content: flex-start !important;
-        padding: 13px 16px !important;
+        padding: 12px 15px !important;
         font-weight: 500 !important;
-        font-size: 0.88rem !important;
-        line-height: 1.38 !important;
-        min-height: 58px !important;
+        font-size: 0.86rem !important;
+        line-height: 1.36 !important;
+        min-height: 54px !important;
         box-shadow: 0 1px 4px rgba(23, 62, 44, 0.025) !important;
         transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease !important;
     }
     [class*="st-key-gria_chip_"] button:hover {
         border-color: #2b6842 !important;
-        background: #f5faf2 !important;
+        background: #f4faf1 !important;
         color: #143624 !important;
         transform: translateY(-1px);
     }
 
-    /* User message card — soft botanical sage, right-aligned */
+    /* User message bubble — soft botanical sage, right-aligned */
     [class*="st-key-gria_msg_user_"] {
         background: #eaf3e4 !important;
         border: 1px solid #d1e3c8 !important;
-        border-radius: 18px 18px 4px 18px !important;
-        padding: 13px 18px !important;
+        border-radius: 16px 16px 4px 16px !important;
+        padding: 12px 16px !important;
         max-width: 78% !important;
         margin-left: auto !important;
         margin-bottom: 10px !important;
         box-shadow: 0 1px 4px rgba(23, 62, 44, 0.03) !important;
     }
     [class*="st-key-gria_msg_user_"] [data-testid="stMarkdownContainer"] p {
-        color: #173e2c; font-size: 0.94rem; line-height: 1.55; margin-bottom: 0.35rem;
+        color: #173e2c; font-size: 0.92rem; line-height: 1.52; margin-bottom: 0.35rem;
     }
     [class*="st-key-gria_msg_user_"] [data-testid="stMarkdownContainer"] p:last-child {
         margin-bottom: 0;
     }
 
-    /* Assistant message card — crisp white editorial surface */
+    /* Assistant message card — clean editorial surface */
     [class*="st-key-gria_msg_ai_"] {
-        background: #ffffff !important;
+        background: #fbfdf9 !important;
         border: 1px solid #e1eae0 !important;
-        border-radius: 16px !important;
-        padding: 18px 22px !important;
+        border-radius: 15px !important;
+        padding: 15px 19px !important;
         margin-bottom: 12px !important;
-        box-shadow: 0 2px 12px rgba(23, 62, 44, 0.035) !important;
+        box-shadow: 0 2px 10px rgba(23, 62, 44, 0.03) !important;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] p {
-        color: #223b2c; font-size: 0.94rem; line-height: 1.65; margin-bottom: 0.65rem;
+        color: #223b2c; font-size: 0.92rem; line-height: 1.62; margin-bottom: 0.6rem;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] p:last-child {
         margin-bottom: 0;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] ul,
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] ol {
-        color: #223b2c; font-size: 0.94rem; line-height: 1.6;
-        margin-top: 0.25rem; margin-bottom: 0.65rem; padding-left: 1.35rem;
+        color: #223b2c; font-size: 0.92rem; line-height: 1.58;
+        margin-top: 0.25rem; margin-bottom: 0.6rem; padding-left: 1.35rem;
     }
     [class*="st-key-gria_msg_ai_"] [data-testid="stMarkdownContainer"] strong {
         color: #143624;
@@ -1061,123 +1159,157 @@ else:
 
     .gria-turn-head {
         display: flex; align-items: center; justify-content: space-between;
-        gap: 10px; padding-bottom: 10px; margin-bottom: 12px;
-        border-bottom: 1px solid #eef3ec;
+        gap: 10px; padding-bottom: 8px; margin-bottom: 10px;
+        border-bottom: 1px solid #edf3eb;
     }
     .gria-turn-id {
         display: inline-flex; align-items: center; gap: 8px;
-        font-size: 0.84rem; font-weight: 600; color: #173e2c;
+        font-size: 0.83rem; font-weight: 600; color: #173e2c;
     }
     .gria-turn-badge {
         display: inline-flex; align-items: center; justify-content: center;
-        width: 26px; height: 26px; border-radius: 8px;
+        width: 24px; height: 24px; border-radius: 7px;
         background: #edf4e9; border: 1px solid #d6e6cf;
     }
     .gria-mode-tag {
-        font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em;
+        font-size: 0.69rem; font-weight: 600; letter-spacing: 0.03em;
         padding: 2px 8px; border-radius: 999px;
         background: #eaf4e6; color: #245a38;
     }
     .gria-mode-tag.summary { background: #f1f3ef; color: #5c6c60; }
     .gria-mode-tag.guardrail { background: #fdf3dc; color: #8c5c0e; }
-    .gria-turn-ctx { font-size: 0.74rem; color: #6c8070; font-weight: 500; }
+    .gria-turn-ctx { font-size: 0.73rem; color: #6c8070; font-weight: 500; }
     .gria-user-meta {
-        font-size: 0.72rem; font-weight: 600; color: #54725b;
+        font-size: 0.71rem; font-weight: 600; color: #54725b;
         letter-spacing: 0.02em; margin-bottom: 4px;
     }
     .gria-turn-foot {
-        margin-top: 12px; padding-top: 9px; border-top: 1px solid #f0f4ee;
-        font-size: 0.75rem; color: #6e8172;
+        margin-top: 10px; padding-top: 8px; border-top: 1px solid #eef3ec;
+        font-size: 0.73rem; color: #6e8172;
     }
     .gria-ctx-switch {
-        text-align: center; font-size: 0.78rem; color: #5b7261;
+        text-align: center; font-size: 0.76rem; color: #5b7261;
         background: #edf4e9; border: 1px dashed #c8dcc1;
-        border-radius: 999px; padding: 5px 14px; margin: 4px auto 12px;
+        border-radius: 999px; padding: 4px 13px; margin: 4px auto 10px;
         width: fit-content;
     }
 
-    /* Right-hand Evidence Inspector card */
-    [class*="st-key-gria_ctx_card"] {
+    /* Right-hand Organized Side Rail — matches Chat Shell height top-to-bottom */
+    [class*="st-key-gria_side_rail"] {
         background: #ffffff !important;
-        border: 1px solid #e1eae0 !important;
-        border-radius: 16px !important;
-        padding: 18px 18px 16px !important;
-        box-shadow: 0 2px 12px rgba(23, 62, 44, 0.03) !important;
+        border: 1px solid #dce6d8 !important;
+        border-radius: 18px !important;
+        padding: 16px 16px 14px !important;
+        box-shadow: 0 6px 24px rgba(23, 62, 44, 0.045) !important;
+        height: calc(100vh - 122px) !important;
+        min-height: 520px !important;
+        overflow-y: auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0.5rem !important;
+        scrollbar-width: thin;
+        scrollbar-color: #c8dbc2 transparent;
     }
-    .gria-panel-kicker {
-        font-size: 0.69rem; font-weight: 700; letter-spacing: 0.14em;
-        text-transform: uppercase; color: #628168; margin-bottom: 10px;
+    [class*="st-key-gria_side_rail"] > [data-testid="stElementContainer"]:has(.gria-fineprint) {
+        margin-top: auto !important;
+        padding-top: 6px;
+    }
+    .gria-rail-section {
+        font-size: 0.67rem; font-weight: 700; letter-spacing: 0.14em;
+        text-transform: uppercase; color: #628168; margin: 2px 0 4px;
+        display: flex; align-items: center; justify-content: space-between;
+    }
+    .gria-rail-div {
+        border: 0; border-top: 1px solid #e8f0e5; margin: 6px 0;
+    }
+    .gria-evidence-off-note {
+        background: #f7faf5; border: 1px solid #e1ece0; border-radius: 12px;
+        padding: 11px 12px; font-size: 0.78rem; line-height: 1.48; color: #48634f;
+    }
+    .gria-topic-grid {
+        display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+    }
+    .gria-topic-chip {
+        background: #ffffff; border: 1px solid #d7e5d2; border-radius: 999px;
+        padding: 3px 9px; font-size: 0.71rem; font-weight: 600; color: #245335;
     }
     .gria-score-box {
         background: #f7faf5; border: 1px solid #e3ece0; border-radius: 12px;
-        padding: 14px 15px; margin-top: 8px;
+        padding: 12px 13px; margin-top: 4px;
     }
     .gria-score-top {
         display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     }
     .gria-score-num {
-        font-family: 'DM Serif Display', serif; font-size: 1.95rem;
+        font-family: 'DM Serif Display', serif; font-size: 1.8rem;
         line-height: 1; color: #173e2c;
     }
-    .gria-score-denom { font-size: 0.85rem; color: #6b7f70; font-family: 'DM Sans', sans-serif; }
+    .gria-score-denom { font-size: 0.82rem; color: #6b7f70; font-family: 'DM Sans', sans-serif; }
     .gria-band-pill {
-        font-size: 0.74rem; font-weight: 700; padding: 3px 10px;
+        font-size: 0.72rem; font-weight: 700; padding: 3px 9px;
         border-radius: 999px; color: #ffffff; letter-spacing: 0.02em;
     }
     .gria-score-bar-track {
-        height: 6px; border-radius: 999px; background: #e4ece0;
-        overflow: hidden; margin: 10px 0 12px;
+        height: 5px; border-radius: 999px; background: #e4ece0;
+        overflow: hidden; margin: 8px 0 10px;
     }
     .gria-score-bar-fill { height: 100%; border-radius: 999px; }
     .gria-stat-grid {
-        display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
     }
     .gria-stat-item {
-        background: #ffffff; border: 1px solid #e7efe4; border-radius: 9px;
-        padding: 8px 9px;
+        background: #ffffff; border: 1px solid #e7efe4; border-radius: 8px;
+        padding: 6px 7px;
     }
-    .gria-stat-label { font-size: 0.67rem; color: #6c8070; display: block; margin-bottom: 2px; }
-    .gria-stat-val { font-size: 0.84rem; font-weight: 700; color: #1a3f2b; }
-    .gria-drivers-list { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e7efe4; }
+    .gria-stat-label { font-size: 0.65rem; color: #6c8070; display: block; margin-bottom: 1px; }
+    .gria-stat-val { font-size: 0.8rem; font-weight: 700; color: #1a3f2b; }
+    .gria-drivers-list { margin-top: 9px; padding-top: 8px; border-top: 1px solid #e7efe4; }
     .gria-driver-row {
         display: flex; align-items: center; justify-content: space-between;
-        gap: 8px; font-size: 0.78rem; padding: 4px 0; color: #2b4435;
+        gap: 8px; font-size: 0.75rem; padding: 3px 0; color: #2b4435;
     }
     .gria-driver-val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .gria-driver-up { color: #a95339; }
     .gria-driver-down { color: #2f6d46; }
     .gria-fineprint {
-        background: #eff5eb; border: 1px solid #dce8d7; border-radius: 12px;
-        padding: 12px 14px; font-size: 0.78rem; line-height: 1.5; color: #4e6955;
-        margin-top: 10px;
-    }
-
-    /* Scrollable thread viewport */
-    .st-key-gria_thread {
-        padding-right: 6px;
-        scrollbar-width: thin;
-        scrollbar-color: #c8dbc2 transparent;
+        background: #f2f7ef; border: 1px solid #dce8d7; border-radius: 11px;
+        padding: 10px 12px; font-size: 0.74rem; line-height: 1.46; color: #4c6753;
+        margin-top: 4px;
     }
 
     /* Composer polish */
     [data-testid="stChatInput"] {
         background: transparent !important;
-        padding-top: 6px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
     }
     [data-testid="stChatInput"] > div {
         background: #ffffff !important;
-        border: 1.5px solid #cfe0c9 !important;
-        border-radius: 14px !important;
-        box-shadow: 0 4px 16px rgba(23, 62, 44, 0.06) !important;
+        border: 1.5px solid #cde0c7 !important;
+        border-radius: 13px !important;
+        box-shadow: 0 2px 10px rgba(23, 62, 44, 0.05) !important;
     }
     [data-testid="stChatInput"] > div:focus-within {
         border-color: #2b6842 !important;
-        box-shadow: 0 4px 18px rgba(43, 104, 66, 0.14) !important;
+        box-shadow: 0 3px 14px rgba(43, 104, 66, 0.14) !important;
     }
     [data-testid="stChatInputSubmitButton"] {
-        background: #2b6842 !important; color: #ffffff !important; border-radius: 10px !important;
+        background: #2b6842 !important; color: #ffffff !important; border-radius: 9px !important;
     }
-    @media (max-width: 768px) {
+    @media (max-width: 960px) {
+        [class*="st-key-gria_chat_shell"],
+        [class*="st-key-gria_side_rail"] {
+            height: auto !important;
+            min-height: 0 !important;
+        }
+        [class*="st-key-gria_chat_shell"] > [data-testid="stLayoutWrapper"]:has([class*="st-key-gria_thread"]),
+        [class*="st-key-gria_chat_shell"] > [class*="st-key-gria_thread"] {
+            flex: none !important;
+        }
+        [class*="st-key-gria_thread"] {
+            height: 440px !important;
+            min-height: 300px !important;
+        }
         [class*="st-key-gria_msg_user_"] { max-width: 92% !important; }
     }
     </style>
@@ -1208,10 +1340,12 @@ else:
 
         st.markdown(f"""
         <div class="gria-topbar">
-            <div>
-                <div class="section-label" style="margin-top:0;">03 / GRIA ASSISTANT</div>
-                <div class="gria-topbar-title">Ask Gria</div>
-                <p class="gria-topbar-sub">Free agricultural AI chat — ask about crops, livestock, soils, pests, climate, or optionally attach county evidence.</p>
+            <div class="gria-topbar-left">
+                <div>
+                    <div class="gria-topbar-kicker">03 / GRIA ASSISTANT</div>
+                    <div class="gria-topbar-title">Ask Gria</div>
+                </div>
+                <p class="gria-topbar-sub">Free agricultural AI workspace — crops, livestock, soils, climate &amp; optional county evidence.</p>
             </div>
             <div class="gria-status-group">
                 <div class="gria-status-pill scope">🌾 Agriculture-only</div>
@@ -1222,15 +1356,18 @@ else:
         </div>
         """, unsafe_allow_html=True)
 
-        col_chat, col_ctx = st.columns([2.15, 1.0], gap="large")
+        col_chat, col_ctx = st.columns([2.35, 1.0], gap="medium")
 
         active_county = None
         active_month = None
 
-        # --- Right Inspector: Optional Active Evidence, Document, Saved Chats ---
+        # --- Right Inspector: Unified Full-Height Organized Side Rail ---
         with col_ctx:
-            with st.container(key="gria_ctx_card", border=True):
-                st.markdown('<div class="gria-panel-kicker">Active evidence (optional)</div>', unsafe_allow_html=True)
+            with st.container(key="gria_side_rail", border=True):
+                st.markdown(
+                    '<div class="gria-rail-section"><span>01 · Active evidence</span><span>Optional</span></div>',
+                    unsafe_allow_html=True,
+                )
                 attach_evidence = st.toggle(
                     "Attach county evidence",
                     key="gria_use_evidence",
@@ -1239,18 +1376,21 @@ else:
                 )
 
                 if attach_evidence and has_historical:
-                    county = st.selectbox(
-                        'County',
-                        counties,
-                        index=counties.index(st.session_state.gria_county),
-                        key="gria_county_sel",
-                    )
-                    month = st.selectbox(
-                        'Historical month',
-                        sorted_months,
-                        index=sorted_months.index(st.session_state.gria_month),
-                        key="gria_month_sel",
-                    )
+                    sel_a, sel_b = st.columns(2, gap="small")
+                    with sel_a:
+                        county = st.selectbox(
+                            'County',
+                            counties,
+                            index=counties.index(st.session_state.gria_county),
+                            key="gria_county_sel",
+                        )
+                    with sel_b:
+                        month = st.selectbox(
+                            'Month',
+                            sorted_months,
+                            index=sorted_months.index(st.session_state.gria_month),
+                            key="gria_month_sel",
+                        )
 
                     st.session_state.gria_county, st.session_state.gria_month = county, month
                     active_county, active_month = county, month
@@ -1294,7 +1434,7 @@ else:
                                 )
                             drivers_html = (
                                 '<div class="gria-drivers-list">'
-                                '<div class="gria-stat-label" style="margin-bottom:4px;">Top SHAP drivers</div>'
+                                '<div class="gria-stat-label" style="margin-bottom:3px;">Top SHAP drivers</div>'
                                 + "".join(rows_html)
                                 + '</div>'
                             )
@@ -1326,7 +1466,7 @@ else:
                 elif not has_historical:
                     st.markdown(
                         '<div class="gria-evidence-off-note">'
-                        '<strong>Independent mode.</strong> Historical county data is currently unavailable, '
+                        '<strong>Independent mode.</strong> Historical county data is unavailable, '
                         'but you can still chat freely with Gria on any agricultural topic.'
                         '</div>',
                         unsafe_allow_html=True,
@@ -1334,58 +1474,76 @@ else:
                 else:
                     st.markdown(
                         '<div class="gria-evidence-off-note">'
-                        '<strong>Independent mode active.</strong> Chat freely on crops, livestock, soils, pests, '
-                        'irrigation, climate resilience, or AgriShield — no county selection needed. '
-                        'Toggle on above anytime to inspect a county score &amp; SHAP drivers.'
+                        '<strong>Independent mode active.</strong> Ask anything in agriculture — toggle on above anytime to attach a county score &amp; SHAP drivers.'
+                        '<div class="gria-topic-grid">'
+                        '<span class="gria-topic-chip">🌱 Crops</span>'
+                        '<span class="gria-topic-chip">🐄 Livestock</span>'
+                        '<span class="gria-topic-chip">💧 Soil &amp; Water</span>'
+                        '<span class="gria-topic-chip">🐛 Pests &amp; IPM</span>'
+                        '<span class="gria-topic-chip">🌦️ Climate</span>'
+                        '<span class="gria-topic-chip">🛰️ NDVI</span>'
+                        '</div>'
                         '</div>',
                         unsafe_allow_html=True,
                     )
 
-            doc_loaded = st.session_state.get('document')
-            doc_title = f"Document ready · {doc_loaded['file_name']}" if doc_loaded else "Attach document (optional)"
-            with st.expander(doc_title, expanded=False):
-                st.caption('PDF, DOCX, or TXT up to 5 MB. Text is reviewed by you first and never used as model input.')
-                with st.form('gria_doc_form'):
-                    document = st.file_uploader('Choose a file', type=['pdf', 'docx', 'txt'], label_visibility='collapsed')
-                    extract = st.form_submit_button('Extract text', width='stretch')
-                if extract:
-                    st.session_state.document = None
-                    if document is None:
-                        st.error('Choose a document first.')
-                    else:
-                        extracted = api(
-                            client.extract_document,
-                            document.name,
-                            document.getvalue(),
-                            document.type or 'application/octet-stream',
-                        )
-                        if extracted:
-                            st.session_state.document = extracted
-                            st.rerun()
-                if st.session_state.get('document'):
-                    st.text_area('Extracted preview', value=st.session_state.document['text'], height=110, disabled=True)
-                    if st.session_state.document.get('truncated'):
-                        st.caption('Shortened to 4,000 characters.')
-                    if st.button('Remove document', key='gria_remove_doc', width='stretch'):
+                st.markdown('<hr class="gria-rail-div">', unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="gria-rail-section"><span>02 · Reference document</span><span>Optional</span></div>',
+                    unsafe_allow_html=True,
+                )
+                doc_loaded = st.session_state.get('document')
+                doc_title = f"Ready · {doc_loaded['file_name']}" if doc_loaded else "Attach PDF, DOCX, or TXT"
+                with st.expander(doc_title, expanded=False):
+                    st.caption('Up to 5 MB. Text is reviewed by you first and never used as model input.')
+                    with st.form('gria_doc_form'):
+                        document = st.file_uploader('Choose a file', type=['pdf', 'docx', 'txt'], label_visibility='collapsed')
+                        extract = st.form_submit_button('Extract text', width='stretch')
+                    if extract:
                         st.session_state.document = None
-                        st.rerun()
+                        if document is None:
+                            st.error('Choose a document first.')
+                        else:
+                            extracted = api(
+                                client.extract_document,
+                                document.name,
+                                document.getvalue(),
+                                document.type or 'application/octet-stream',
+                            )
+                            if extracted:
+                                st.session_state.document = extracted
+                                st.rerun()
+                    if st.session_state.get('document'):
+                        st.text_area('Extracted preview', value=st.session_state.document['text'], height=100, disabled=True)
+                        if st.session_state.document.get('truncated'):
+                            st.caption('Shortened to 4,000 characters.')
+                        if st.button('Remove document', key='gria_remove_doc', width='stretch'):
+                            st.session_state.document = None
+                            st.rerun()
 
-            with st.expander('Conversation & history', expanded=False):
-                if st.button('New conversation', key='gria_clear_btn', width='stretch', disabled=not st.session_state.gria_messages):
-                    st.session_state.gria_messages = []
-                    st.rerun()
-                if st.button('Save to private history', key='gria_save_btn', width='stretch', help='Kept for 90 days under your private History key.'):
-                    if not st.session_state.gria_messages:
-                        st.info('Send a message first to save a conversation.')
-                    else:
-                        hk, created_now = _ensure_history_key()
-                        if hk:
-                            res = api(client.save_gria_chat, hk, active_county, active_month, st.session_state.gria_messages)
-                            if res:
-                                msg_ok = f"Saved ({res['id'][:8]}…) for 90 days."
-                                if created_now:
-                                    msg_ok += " A new private key was created — see History to copy/download it."
-                                st.success(msg_ok)
+                st.markdown('<hr class="gria-rail-div">', unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="gria-rail-section"><span>03 · Conversation</span><span>90-day history</span></div>',
+                    unsafe_allow_html=True,
+                )
+                act_a, act_b = st.columns(2, gap="small")
+                with act_a:
+                    if st.button('New chat', key='gria_clear_btn', width='stretch', disabled=not st.session_state.gria_messages):
+                        st.session_state.gria_messages = []
+                        st.rerun()
+                with act_b:
+                    if st.button('Save chat', key='gria_save_btn', width='stretch', help='Kept for 90 days under your private History key.'):
+                        if not st.session_state.gria_messages:
+                            st.info('Send a message first to save a conversation.')
+                        else:
+                            hk, created_now = _ensure_history_key()
+                            if hk:
+                                res = api(client.save_gria_chat, hk, active_county, active_month, st.session_state.gria_messages)
+                                if res:
+                                    msg_ok = f"Saved ({res['id'][:8]}…) for 90 days."
+                                    if created_now:
+                                        msg_ok += " A new private key was created — see History to copy/download it."
+                                    st.success(msg_ok)
                 if st.button('Load last saved chat', key='gria_load_btn', width='stretch'):
                     hk = st.session_state.get('history_key')
                     if not hk:
@@ -1411,188 +1569,215 @@ else:
                         else:
                             st.info('No saved conversations found.')
 
-            st.markdown(
-                '<div class="gria-fineprint">'
-                '<strong>Agriculture-only AI assistant.</strong> Gria answers farming, livestock, soil, climate, '
-                'and AgriShield questions only. Verify high-stakes farm or veterinary decisions with a local extension officer.'
-                '</div>',
-                unsafe_allow_html=True,
-            )
+                st.markdown(
+                    '<div class="gria-fineprint">'
+                    '<strong>Agriculture-only scope.</strong> Gria answers farming, livestock, soil, climate, '
+                    'and AgriShield questions only. Verify high-stakes decisions with local extension officers.'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
 
-        # --- Left Main Studio: Welcome / Thread / Composer ---
+        # --- Left Main Studio: Full-Height Chat Shell (Header + Scrollable Thread + Pinned Composer) ---
         def _fmt_ctx_label(c_val, m_val) -> str:
             if c_val and m_val:
                 return f"{c_val} · {m_val}"
             return "General agriculture"
 
         active_ctx_label = html.escape(_fmt_ctx_label(active_county, active_month))
+        msg_count = len(st.session_state.gria_messages)
+        count_label = f"{msg_count} {'message' if msg_count == 1 else 'messages'}" if msg_count else "Ready"
+        mode_pill_html = (
+            '<span class="gria-shell-pill">Evidence attached</span>'
+            if active_county and active_month
+            else '<span class="gria-shell-pill muted">Independent mode</span>'
+        )
 
         with col_chat:
-            if not st.session_state.gria_messages:
-                if active_county and active_month:
-                    safe_county = html.escape(str(active_county))
-                    safe_month = html.escape(str(active_month))
-                    st.markdown(f"""
-                    <div class="gria-welcome">
-                        <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
-                        <h3>What would you like to explore in {safe_county}?</h3>
-                        <p>Ask about {safe_county}’s {safe_month} score, the factors moving it,
-                        its 12-month history, or any agricultural topic across Kenya’s 47 counties.</p>
+            with st.container(key="gria_chat_shell", border=True, gap=None):
+                st.markdown(f"""
+                <div class="gria-shell-head">
+                    <div class="gria-shell-head-left">
+                        <span class="gria-turn-badge">{_GRIA_MARK_SVG}</span>
+                        <span>{active_ctx_label}</span>
+                        {mode_pill_html}
                     </div>
-                    """, unsafe_allow_html=True)
+                    <div class="gria-shell-head-meta">{html.escape(count_label)}</div>
+                </div>
+                """, unsafe_allow_html=True)
 
-                    starter_prompts = [
-                        (f"Explain {active_county}'s {active_month} score", f"Explain what drove {active_county}'s score in {active_month}."),
-                        ("Recommended next steps", f"What practical low-regret steps should I consider for {active_county} in {active_month}?"),
-                        ("Compare across Kenya", f"How does {active_county} compare with other Kenyan counties in {active_month}?"),
-                        ("Who built you?", "Who built you?"),
-                    ]
-                else:
-                    st.markdown(f"""
-                    <div class="gria-welcome">
-                        <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
-                        <h3>Ask Gria anything about agriculture</h3>
-                        <p>Chat freely about Kenyan crops, livestock, soils, pests, irrigation, weather resilience,
-                        or AgriShield — no county evidence required. Strictly dedicated to agriculture.</p>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-                    starter_prompts = [
-                        ("Drought-tolerant crops for dry zones", "Which drought-tolerant crops and moisture-conservation practices work best in semi-arid Kenyan counties?"),
-                        ("Scout & manage fall armyworm", "How can a smallholder maize farmer scout for and manage fall armyworm using low-regret IPM practices?"),
-                        ("Protect livestock in a dry spell", "What practical steps help pastoral and dairy farmers protect livestock and pasture during a dry spell?"),
-                        ("Who built you?", "Who built you?"),
-                    ]
-
-                r1_a, r1_b = st.columns(2)
-                r2_a, r2_b = st.columns(2)
-                for idx, (col, (btn_label, prompt_text)) in enumerate(
-                    zip((r1_a, r1_b, r2_a, r2_b), starter_prompts, strict=False)
-                ):
-                    with col:
-                        if st.button(btn_label, key=f"gria_chip_{idx}", width="stretch"):
-                            st.session_state.gria_pending_prompt = prompt_text
-                live_slot = st.container()
-            else:
-                last_msg = st.session_state.gria_messages[-1]
-                context_changed = (last_msg.get("county") != active_county) or (last_msg.get("month") != active_month)
-                with st.container(key="gria_thread", height=520, border=False, autoscroll=True):
-                    last_ai_idx = max(
-                        (i for i, item in enumerate(st.session_state.gria_messages) if item.get("role") == "assistant"),
-                        default=-1,
-                    )
-                    for idx, m in enumerate(st.session_state.gria_messages):
-                        m_ctx = html.escape(_fmt_ctx_label(m.get("county"), m.get("month")))
-                        if m.get("role") == "user":
-                            with st.container(key=f"gria_msg_user_{idx}"):
-                                st.markdown(
-                                    f'<div class="gria-user-meta">You · {m_ctx}</div>',
-                                    unsafe_allow_html=True,
-                                )
-                                st.markdown(m["content"])
-                        else:
-                            mode = str(m.get("mode") or "summary")
-                            if mode == "ai":
-                                mode_label, mode_cls = "AI", ""
-                            elif mode == "guardrail":
-                                mode_label, mode_cls = "Agriculture-only", " guardrail"
-                            else:
-                                mode_label, mode_cls = "Local summary", " summary"
-                            with st.container(key=f"gria_msg_ai_{idx}"):
+                with st.container(key="gria_thread", border=False, autoscroll=True):
+                    if not st.session_state.gria_messages:
+                        with st.container(key="gria_empty_wrap"):
+                            if active_county and active_month:
+                                safe_county = html.escape(str(active_county))
+                                safe_month = html.escape(str(active_month))
                                 st.markdown(f"""
-                                <div class="gria-turn-head">
-                                    <div class="gria-turn-id">
-                                        <span class="gria-turn-badge">{_GRIA_MARK_SVG}</span>
-                                        <span>Gria</span>
-                                        <span class="gria-mode-tag{mode_cls}">{html.escape(mode_label)}</span>
-                                    </div>
-                                    <span class="gria-turn-ctx">{m_ctx}</span>
+                                <div class="gria-welcome">
+                                    <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
+                                    <h3>What would you like to explore in {safe_county}?</h3>
+                                    <p>Ask about {safe_county}’s {safe_month} score, the factors moving it,
+                                    its 12-month history, or any agricultural topic across Kenya’s 47 counties.</p>
                                 </div>
+                                <div class="gria-starter-label">Suggested questions</div>
                                 """, unsafe_allow_html=True)
-                                st.markdown(m["content"])
-                                if idx == last_ai_idx:
-                                    if mode == "guardrail":
-                                        foot_txt = "Gria is locked to agriculture, food security, livestock, climate resilience, and AgriShield."
-                                    elif mode == "ai" and m.get("county") and m.get("month"):
-                                        foot_txt = "AI-generated response grounded in backend evidence — verify decisions with a local extension officer."
-                                    elif mode == "ai":
-                                        foot_txt = "AI-generated agricultural guidance — verify high-stakes farm or veterinary decisions with a local extension officer."
-                                    else:
-                                        foot_txt = "Factual backend summary (offline-ready) — verify decisions with a local extension officer."
-                                    st.markdown(f'<div class="gria-turn-foot">{foot_txt}</div>', unsafe_allow_html=True)
 
-                    if context_changed:
-                        switch_note = (
-                            f"Context switched to <strong>{active_ctx_label}</strong> — next reply will include this county’s evidence"
-                            if active_county and active_month
-                            else "Switched to <strong>General agriculture</strong> — next reply will run freely without attached county evidence"
+                                starter_prompts = [
+                                    (f"Explain {active_county}'s {active_month} score", f"Explain what drove {active_county}'s score in {active_month}."),
+                                    ("Recommended next steps", f"What practical low-regret steps should I consider for {active_county} in {active_month}?"),
+                                    ("Compare across Kenya", f"How does {active_county} compare with other Kenyan counties in {active_month}?"),
+                                    ("Who built you?", "Who built you?"),
+                                ]
+                            else:
+                                st.markdown(f"""
+                                <div class="gria-welcome">
+                                    <div class="gria-welcome-emblem">{_GRIA_HERO_SVG}</div>
+                                    <h3>Ask Gria anything about agriculture</h3>
+                                    <p>Chat freely about Kenyan crops, livestock, soils, pests, irrigation, weather resilience,
+                                    or AgriShield — no county evidence required. Strictly dedicated to agriculture.</p>
+                                </div>
+                                <div class="gria-starter-label">Suggested agricultural topics</div>
+                                """, unsafe_allow_html=True)
+
+                                starter_prompts = [
+                                    ("Drought-tolerant crops for dry zones", "Which drought-tolerant crops and moisture-conservation practices work best in semi-arid Kenyan counties?"),
+                                    ("Scout & manage fall armyworm", "How can a smallholder maize farmer scout for and manage fall armyworm using low-regret IPM practices?"),
+                                    ("Protect livestock in a dry spell", "What practical steps help pastoral and dairy farmers protect livestock and pasture during a dry spell?"),
+                                    ("Who built you?", "Who built you?"),
+                                ]
+
+                            r1_a, r1_b = st.columns(2, gap="small")
+                            r2_a, r2_b = st.columns(2, gap="small")
+                            for idx, (col, (btn_label, prompt_text)) in enumerate(
+                                zip((r1_a, r1_b, r2_a, r2_b), starter_prompts, strict=False)
+                            ):
+                                with col:
+                                    if st.button(btn_label, key=f"gria_chip_{idx}", width="stretch"):
+                                        st.session_state.gria_pending_prompt = prompt_text
+                    else:
+                        last_msg = st.session_state.gria_messages[-1]
+                        context_changed = (last_msg.get("county") != active_county) or (last_msg.get("month") != active_month)
+                        last_ai_idx = max(
+                            (i for i, item in enumerate(st.session_state.gria_messages) if item.get("role") == "assistant"),
+                            default=-1,
                         )
-                        st.markdown(f'<div class="gria-ctx-switch">{switch_note}</div>', unsafe_allow_html=True)
+                        for idx, m in enumerate(st.session_state.gria_messages):
+                            m_ctx = html.escape(_fmt_ctx_label(m.get("county"), m.get("month")))
+                            if m.get("role") == "user":
+                                with st.container(key=f"gria_msg_user_{idx}"):
+                                    st.markdown(
+                                        f'<div class="gria-user-meta">You · {m_ctx}</div>',
+                                        unsafe_allow_html=True,
+                                    )
+                                    st.markdown(m["content"])
+                            else:
+                                mode = str(m.get("mode") or "summary")
+                                if mode == "ai":
+                                    mode_label, mode_cls = "AI", ""
+                                elif mode == "guardrail":
+                                    mode_label, mode_cls = "Agriculture-only", " guardrail"
+                                else:
+                                    mode_label, mode_cls = "Local summary", " summary"
+                                with st.container(key=f"gria_msg_ai_{idx}"):
+                                    st.markdown(f"""
+                                    <div class="gria-turn-head">
+                                        <div class="gria-turn-id">
+                                            <span class="gria-turn-badge">{_GRIA_MARK_SVG}</span>
+                                            <span>Gria</span>
+                                            <span class="gria-mode-tag{mode_cls}">{html.escape(mode_label)}</span>
+                                        </div>
+                                        <span class="gria-turn-ctx">{m_ctx}</span>
+                                    </div>
+                                    """, unsafe_allow_html=True)
+                                    st.markdown(m["content"])
+                                    if idx == last_ai_idx:
+                                        if mode == "guardrail":
+                                            foot_txt = "Gria is locked to agriculture, food security, livestock, climate resilience, and AgriShield."
+                                        elif mode == "ai" and m.get("county") and m.get("month"):
+                                            foot_txt = "AI-generated response grounded in backend evidence — verify decisions with a local extension officer."
+                                        elif mode == "ai":
+                                            foot_txt = "AI-generated agricultural guidance — verify high-stakes farm or veterinary decisions with a local extension officer."
+                                        else:
+                                            foot_txt = "Factual backend summary (offline-ready) — verify decisions with a local extension officer."
+                                        st.markdown(f'<div class="gria-turn-foot">{foot_txt}</div>', unsafe_allow_html=True)
+
+                        if context_changed:
+                            switch_note = (
+                                f"Context switched to <strong>{active_ctx_label}</strong> — next reply will include this county’s evidence"
+                                if active_county and active_month
+                                else "Switched to <strong>General agriculture</strong> — next reply will run freely without attached county evidence"
+                            )
+                            st.markdown(f'<div class="gria-ctx-switch">{switch_note}</div>', unsafe_allow_html=True)
                     live_slot = st.container()
 
-            use_document = False
-            if st.session_state.get('document'):
-                use_document = st.checkbox(
-                    f"Share “{st.session_state.document['file_name']}” with next message (one-shot)",
-                    value=False,
-                    key='gria_share_doc',
-                )
-
-            input_placeholder = (
-                f"Ask Gria about {active_county} ({active_month}) or any agricultural topic…"
-                if active_county and active_month
-                else "Ask Gria any agriculture, crop, livestock, soil, or climate question…"
-            )
-            typed_prompt = st.chat_input(
-                input_placeholder,
-                max_chars=4000,
-            )
-            prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
-            if prompt:
-                st.session_state.gria_messages.append({
-                    "role": "user",
-                    "content": prompt,
-                    "county": active_county,
-                    "month": active_month,
-                })
-                pending_idx = len(st.session_state.gria_messages) - 1
-                with live_slot:
-                    with st.container(key=f"gria_msg_user_live_{pending_idx}"):
-                        st.markdown(
-                            f'<div class="gria-user-meta">You · {active_ctx_label}</div>',
-                            unsafe_allow_html=True,
+                with st.container(key="gria_composer_dock"):
+                    use_document = False
+                    if st.session_state.get('document'):
+                        use_document = st.checkbox(
+                            f"Share “{st.session_state.document['file_name']}” with next message (one-shot)",
+                            value=False,
+                            key='gria_share_doc',
                         )
-                        st.markdown(prompt)
 
-                    history_for_api = [
-                        {"role": h["role"], "content": h["content"]}
-                        for h in st.session_state.gria_messages[:-1]
-                    ][-20:]
-                    spinner_msg = (
-                        f'Analyzing {active_county} ({active_month})…'
+                    input_placeholder = (
+                        f"Ask Gria about {active_county} ({active_month}) or any agricultural topic…"
                         if active_county and active_month
-                        else 'Thinking about your agricultural question…'
+                        else "Ask Gria any agriculture, crop, livestock, soil, or climate question…"
                     )
-                    with st.spinner(spinner_msg):
-                        resp = api(
-                            client.chat,
-                            prompt,
-                            active_county,
-                            active_month,
-                            st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
-                            st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
-                            history=history_for_api if history_for_api else None,
-                        )
-                if resp:
+                    typed_prompt = st.chat_input(
+                        input_placeholder,
+                        max_chars=4000,
+                    )
+                    st.markdown(
+                        '<div class="gria-composer-hint">Agriculture-only AI · Press Enter to send · Verify critical farm or veterinary actions with local extension officers</div>',
+                        unsafe_allow_html=True,
+                    )
+
+                prompt = typed_prompt or st.session_state.pop('gria_pending_prompt', None)
+                if prompt:
                     st.session_state.gria_messages.append({
-                        "role": "assistant",
-                        "content": resp['reply'],
+                        "role": "user",
+                        "content": prompt,
                         "county": active_county,
                         "month": active_month,
-                        "mode": resp.get('mode'),
                     })
-                    if use_document:
-                        st.session_state.document = None
-                    st.rerun()
-                else:
-                    st.session_state.gria_messages.pop()
+                    pending_idx = len(st.session_state.gria_messages) - 1
+                    with live_slot:
+                        with st.container(key=f"gria_msg_user_live_{pending_idx}"):
+                            st.markdown(
+                                f'<div class="gria-user-meta">You · {active_ctx_label}</div>',
+                                unsafe_allow_html=True,
+                            )
+                            st.markdown(prompt)
+
+                        history_for_api = [
+                            {"role": h["role"], "content": h["content"]}
+                            for h in st.session_state.gria_messages[:-1]
+                        ][-20:]
+                        spinner_msg = (
+                            f'Analyzing {active_county} ({active_month})…'
+                            if active_county and active_month
+                            else 'Thinking about your agricultural question…'
+                        )
+                        with st.spinner(spinner_msg):
+                            resp = api(
+                                client.chat,
+                                prompt,
+                                active_county,
+                                active_month,
+                                st.session_state.document['text'] if use_document and st.session_state.get('document') else None,
+                                st.session_state.document['file_name'] if use_document and st.session_state.get('document') else None,
+                                history=history_for_api if history_for_api else None,
+                            )
+                    if resp:
+                        st.session_state.gria_messages.append({
+                            "role": "assistant",
+                            "content": resp['reply'],
+                            "county": active_county,
+                            "month": active_month,
+                            "mode": resp.get('mode'),
+                        })
+                        if use_document:
+                            st.session_state.document = None
+                        st.rerun()
+                    else:
+                        st.session_state.gria_messages.pop()
