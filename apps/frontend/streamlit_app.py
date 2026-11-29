@@ -138,24 +138,169 @@ def page_heading(kicker, title, description):
     st.markdown(f'<p class="intro">{description}</p>', unsafe_allow_html=True)
 
 
+_BAND_PLAIN_MEANING = {
+    'Lower': 'Healthy green growth (0–24)',
+    'Moderate': 'Mild dryness — watch closely (25–49)',
+    'Elevated': 'Noticeable crop & pasture stress (50–74)',
+    'High': 'Severe dryness / heavy stress (75–100)',
+}
+
+_BAND_SHORT_MEANING = {
+    'Lower': 'Healthy green growth',
+    'Moderate': 'Mild dryness',
+    'Elevated': 'Noticeable stress',
+    'High': 'Severe dryness',
+}
+
+_FEATURE_GUIDE = {
+    'ndvi_lag1': (
+        'Plant greenness last month (NDVI)',
+        lambda v: f'{v:.2f} (0–1 scale)',
+        'Satellite score of how green crops and pasture were last month (0 = bare dry ground, 1 = lush green cover). Lower numbers mean drier plants.',
+    ),
+    'ndvi_lag3': (
+        'Plant greenness 3 months ago (NDVI)',
+        lambda v: f'{v:.2f} (0–1 scale)',
+        'How green crops and pasture looked three months earlier. Comparing this with last month shows whether plants are recovering or drying out.',
+    ),
+    'ndvi_roll3_mean': (
+        '3-month average plant greenness',
+        lambda v: f'{v:.2f} (0–1 scale)',
+        'Average plant greenness over the past three months, smoothing out brief blips to show the wider growing trend.',
+    ),
+    'ndvi_roll3_std': (
+        '3-month greenness swings',
+        lambda v: f'{v:.3f}',
+        'How sharply plant greenness rose or fell over the past three months. Big swings often happen when rains arrive late or stop suddenly.',
+    ),
+    'ndvi_anomaly': (
+        'Greenness compared with normal',
+        lambda v: f'{v:+.2f} vs. normal',
+        'Whether plants were greener (+) or browner (−) than this county’s usual average. Negative values mean weaker vegetation than normal.',
+    ),
+    'temp_mean_c': (
+        'Average air temperature',
+        lambda v: f'{v:.1f} °C',
+        'Average monthly temperature in °C. Higher heat dries soil faster and adds stress to crops and livestock.',
+    ),
+    'rainfall_mm': (
+        'Monthly rainfall',
+        lambda v: f'{v:.1f} mm',
+        'Total rain that fell during this month (in millimetres). Less rain means less water reaching plant roots and pasture.',
+    ),
+    'soil_moisture': (
+        'Topsoil moisture',
+        lambda v: f'{v:.2f} (0 = dry, 0.45+ = wet)',
+        'Amount of water stored in the top layer of soil (water fraction by volume). Low moisture means roots have little water to draw on.',
+    ),
+    'rainfall_anomaly': (
+        'Rainfall compared with normal',
+        lambda v: f'{v:+.1f} mm vs. normal',
+        'How much wetter (+) or drier (−) this month was compared with this county’s typical rainfall for the same time of year.',
+    ),
+    'rain_3m_sum': (
+        'Total rainfall over 3 months',
+        lambda v: f'{v:.1f} mm',
+        'Combined rain across this month and the two months before it. Shows whether soils and water pans were refilled recently.',
+    ),
+    'forage_dryness_index': (
+        'Combined heat & pasture dryness',
+        lambda v: f'{v:.2f}',
+        'Combines drops in plant greenness, dry topsoil, and heat into one dryness measure. Higher numbers mean tougher conditions for grazing and crops.',
+    ),
+    'farming_ratio': (
+        'Households that farm',
+        lambda v: f'{v * 100:.0f}%',
+        'Share of households in the county involved in farming (census baseline), showing how widely dry spells affect local livelihoods.',
+    ),
+    'livestock_share': (
+        'Livestock focus (vs. crops)',
+        lambda v: f'{v * 100:.0f}% livestock',
+        'Share of agricultural households keeping livestock rather than growing crops only (census baseline). Pastoral areas respond differently to dry spells.',
+    ),
+    'irrigation_ratio': (
+        'Farms using irrigation',
+        lambda v: f'{v * 100:.0f}%',
+        'Share of farming households using irrigation (census baseline). More irrigation helps cushion crops when rains fail.',
+    ),
+    'month_sin': (
+        'Seasonal calendar timing (wet/dry cycle)',
+        lambda v: f'{v:+.2f}',
+        'Helps the model recognize Kenya’s normal rainy and dry seasons smoothly across the year.',
+    ),
+    'month_cos': (
+        'Time of year (seasonal position)',
+        lambda v: f'{v:+.2f}',
+        'Works alongside the seasonal cycle so the model knows whether this month is normally a rainy season or a dry spell.',
+    ),
+}
+
+
+def _feature_plain_info(feature_key: str, fallback_label: str | None = None):
+    if feature_key in _FEATURE_GUIDE:
+        return _FEATURE_GUIDE[feature_key]
+    label = fallback_label or feature_key.replace('_', ' ').capitalize()
+    return (label, lambda v: f'{v:.3f}' if isinstance(v, float) else str(v), 'Input measurement used by the model.')
+
+
 def disclaimer():
-    st.markdown('<div class="soft-note"><strong>About this research tool.</strong> The model estimates a vegetation-greenness stress proxy. It does not predict confirmed crop losses or forage shortages, and its scores are not calibrated probabilities or official warnings. Check results with local experts before acting.</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="soft-note"><strong>Good to know:</strong> AgriShield scores (0–100) estimate how dry or stressed '
+        'crops and pasture appear from weather and satellite greenness data — <strong>0 is healthy and green</strong>, '
+        '<strong>100 is heavily stressed</strong>. These scores are a decision-support guide, not official government alerts '
+        'or confirmed crop losses. Always confirm with local extension officers before taking major action.</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def show_shap(explanation, key):
     if not explanation:
-        st.info('SHAP contributions are unavailable for this model output.')
+        st.info('A breakdown of what drove this score is not available right now.')
         return
-    st.caption('SHAP shows how each input moves this model output relative to its baseline. It does not show causes or percentage-point changes.')
     rows = explanation['values'][:10]
-    frame = pd.DataFrame([{'Input': x['label'],
-                           'Contribution': x['contribution'],
-                           'Direction': 'Raises model output' if x['contribution'] >= 0 else 'Lowers model output'} for x in rows])
+    meaningful = [x for x in rows if x.get('feature') not in ('month_sin', 'month_cos')]
+    pushed_up = [x for x in meaningful if float(x.get('contribution', 0)) > 0.02][:2]
+    pushed_down = [x for x in meaningful if float(x.get('contribution', 0)) < -0.02][:2]
+
+    summary_parts = []
+    if pushed_up:
+        up_names = ', '.join(f"**{_feature_plain_info(x.get('feature', ''), x.get('label'))[0]}**" for x in pushed_up)
+        summary_parts.append(f'🔺 **Pushed stress UP:** {up_names}')
+    if pushed_down:
+        down_names = ', '.join(f"**{_feature_plain_info(x.get('feature', ''), x.get('label'))[0]}**" for x in pushed_down)
+        summary_parts.append(f'🟢 **Helped keep stress DOWN:** {down_names}')
+    if summary_parts:
+        st.markdown('  \n'.join(summary_parts))
+
+    st.caption(
+        'Each bar shows how much a factor pushed the stress score up (red = drier / more stress) or down '
+        '(green = wetter / healthier) compared with a typical month. Longer bars had a bigger effect.'
+    )
+    frame = pd.DataFrame([
+        {
+            'Factor': _feature_plain_info(x.get('feature', ''), x.get('label'))[0],
+            'Effect': x['contribution'],
+            'Direction': 'Pushed stress up' if x['contribution'] >= 0 else 'Kept stress down (healthier)',
+        }
+        for x in rows
+    ])
     frame = frame.iloc[::-1]
-    fig = px.bar(frame, x='Contribution', y='Input', color='Direction', orientation='h',
-                 color_discrete_map={'Raises model output': '#b46041', 'Lowers model output': '#438059'},
-                 labels={'Contribution': 'SHAP contribution (model log-odds)', 'Input': ''})
-    fig.update_layout(height=max(300, len(rows) * 35 + 95), margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', legend_title_text='')
+    fig = px.bar(
+        frame,
+        x='Effect',
+        y='Factor',
+        color='Direction',
+        orientation='h',
+        color_discrete_map={'Pushed stress up': '#b46041', 'Kept stress down (healthier)': '#438059'},
+        labels={'Effect': 'Impact on stress score (← healthier  |  more stress →)', 'Factor': ''},
+    )
+    fig.update_layout(
+        height=max(320, len(rows) * 36 + 95),
+        margin=dict(l=0, r=0, t=10, b=0),
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+        legend_title_text='',
+    )
     st.plotly_chart(fig, width='stretch', key=key)
 
 
@@ -601,87 +746,221 @@ elif page == 'New assessment':
             show_result(st.session_state.assessment)
 
 elif page == 'Historical explorer':
-    page_heading('02 / HISTORICAL DATA', 'Explore Kenya', 'Compare scores calculated from the project’s historical county-month dataset. The dataset includes proxy and imputed values; this is not a live conditions map.')
+    page_heading(
+        '02 / HISTORICAL DATA',
+        'Explore Kenya’s past seasons',
+        'Look back at past growing conditions across all 47 Kenyan counties. Each county gets a stress score from 0 (healthy and green) to 100 (very dry and stressed) using past satellite and weather records. This page shows past records only — open Live conditions for today’s weather.',
+    )
     disclaimer()
+
+    with st.expander('How to read this page (Plain-English guide)', expanded=False):
+        st.markdown(
+            """
+            - **Stress score (0–100):** Shows how dry or stressed crops and pasture looked during that month. **Lower is healthier; higher means drier conditions.**
+            - **Score levels:**
+              - **Lower (0–24):** Crops and pasture look green and healthy for the season.
+              - **Moderate (25–49):** Mild dryness or slightly weaker plant growth — worth watching.
+              - **Elevated (50–74):** Noticeable dryness and stress on crops or grazing land.
+              - **High (75–100):** Heavy dryness or much weaker plant growth than normal.
+            - **What the features measure:**
+              - **Plant greenness (NDVI):** A satellite score from **0** (bare dry earth) to **1** (thick green vegetation).
+              - **Rainfall (mm):** Total rain measured across the county during that month (and over the last 3 months).
+              - **Topsoil moisture:** How much water is held in the upper soil (**0** = bone dry, **0.45+** = very wet soil).
+              - **Combined heat & pasture dryness:** Combines heat, dry soil, and drops in greenness into one dryness gauge.
+            """
+        )
+
     months = api(client.historical_months)
     if months is not None:
         if not months:
-            st.warning('No historical dataset is available on the backend. Ask the administrator to provision the processed data.')
+            st.warning('No past county records are loaded on the server right now. Ask the administrator to load the historical dataset.')
         else:
-            month = st.selectbox('Historical observation month', sorted(months, reverse=True), key='hist_explorer_month')
+            month = st.selectbox(
+                'Choose a past month to inspect',
+                sorted(months, reverse=True),
+                key='hist_explorer_month',
+                help='Pick any past month in the dataset to see how all 47 counties performed.',
+            )
             data = api(client.historical, month)
             if data:
                 df = pd.DataFrame(data['observations'])
                 a, b, c = st.columns(3)
-                a.metric('Counties with observations', len(df))
-                b.metric('Average model score', f"{df['score'].mean():.1f} / 100")
+                a.metric('Counties with data', len(df))
+                b.metric('National average score', f"{df['score'].mean():.1f} / 100")
                 c.metric('Selected month', month)
-                st.caption('The average is an unweighted mean of available county scores; it is not a regional impact estimate.')
-                st.info(f"Historical data only · Latest packaged month: {max(months)}. This map is not connected to a live feed.")
+                st.caption('The national average is a simple average across all counties for this month — higher numbers mean drier, more stressed conditions overall.')
+                st.info(f"Past records only · Latest month available: {max(months)}. For current weather conditions, open Live conditions in the sidebar.")
                 if len(df) < 47:
-                    st.warning(f"Only {len(df)} of 47 counties have complete observations for this month; missing counties are not scored.")
+                    st.warning(f"Only {len(df)} of 47 counties had complete records for this month; counties with missing data are left unscored.")
                 centroids = county_centroids()
                 plotted = [_map_row(record, centroids) for record in df.to_dict('records')]
                 plotted = [row for row in plotted if row is not None]
-                name_all = st.toggle('Label every county', value=True, key='hist_label_all', help='Off shows fewer names on the map; every name stays available on hover.')
-                fig = county_map(plotted, band_key='band', height=600, label_all=name_all) if plotted else None
+                name_all = st.toggle(
+                    'Show every county name on the map',
+                    value=True,
+                    key='hist_label_all',
+                    help='Turn off for a cleaner map — you can still hover over any dot to see the county name and score.',
+                )
+                fig = (
+                    county_map(
+                        plotted,
+                        band_key='band',
+                        height=600,
+                        label_all=name_all,
+                        hover_lines=lambda row: (
+                            f"Stress score: {row['score']} / 100<br>"
+                            f"Level: {row['band']} — {_BAND_SHORT_MEANING.get(row['band'], '')}<br>"
+                            f"Region: {row.get('region', 'Kenya')}"
+                        ),
+                    )
+                    if plotted
+                    else None
+                )
                 if fig is not None:
                     st.plotly_chart(fig, width='stretch', key=f'hist_map_{month}_{name_all}')
                     legend_scores()
-                    st.caption(map_caption(fig) + ' Dot colour is the score band; the dot marks the county centre, not a station.')
+                    st.caption(
+                        map_caption(fig)
+                        + ' Green dots mean healthier conditions; orange and rust dots mean higher dryness stress. Each dot sits at the centre of the county.'
+                    )
                 else:
                     st.warning('No scored counties could be placed on the map.')
                 counts = df['band'].value_counts().reindex(list(BAND_ORDER), fill_value=0).reset_index()
-                counts.columns = ['Score band', 'Counties']
-                st.markdown('#### Counties by score band')
-                bands = px.bar(counts, x='Score band', y='Counties', color='Score band', color_discrete_map=BAND_COLORS)
+                counts.columns = ['Stress level', 'Counties']
+                st.markdown('#### How many counties fell into each stress level?')
+                st.caption('Counts how many counties had Lower (healthy green), Moderate, Elevated, or High dryness stress during this month.')
+                bands = px.bar(counts, x='Stress level', y='Counties', color='Stress level', color_discrete_map=BAND_COLORS)
                 bands.update_layout(height=260, showlegend=False, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                 st.plotly_chart(bands, width='stretch', key=f'hist_bands_{month}')
-                st.caption('Bands are descriptive groupings of model scores, not official risk or warning categories.')
+                st.caption('These levels group scores from 0–100 for easy reading; they are not official government drought alerts.')
+
+                st.markdown('#### County-by-county scoreboard')
+                st.caption('Sorted from highest stress at the top to healthiest at the bottom. Filter by region to focus on one part of Kenya.')
                 region = st.selectbox('Filter table by region', ['All regions'] + sorted(df['region'].dropna().unique().tolist()), key='hist_region_filter')
-                display = df if region == 'All regions' else df[df['region'] == region]
-                st.dataframe(display.sort_values('score', ascending=False).rename(columns={'county': 'County', 'region': 'Region', 'score': 'Score / 100', 'band': 'Score band'}), hide_index=True, width='stretch')
-                st.caption(f"Historical data · {month} · Model: {data['model_used']}. Scores reflect a research proxy, not verified losses.")
-                st.markdown('#### Compare counties')
+                display = (df if region == 'All regions' else df[df['region'] == region]).copy()
+                display['What it means'] = display['band'].map(lambda b: _BAND_SHORT_MEANING.get(b, b))
+                st.dataframe(
+                    display.sort_values('score', ascending=False).rename(
+                        columns={'county': 'County', 'region': 'Region', 'score': 'Stress score / 100', 'band': 'Stress level'}
+                    )[['County', 'Region', 'Stress score / 100', 'Stress level', 'What it means']],
+                    hide_index=True,
+                    width='stretch',
+                )
+                st.caption(f"Past records for {month} · Calculated using {data['model_used']}. Always confirm field conditions locally.")
+
+                st.markdown('#### Compare counties side by side')
+                st.caption('Pick up to 10 counties to compare their stress scores for this month — longer, darker bars mean drier conditions.')
                 chosen = st.multiselect('Choose counties to compare', sorted(df['county'].tolist()), max_selections=10, placeholder='Select up to ten counties', key='hist_compare_counties')
                 if chosen:
                     subset = df[df['county'].isin(chosen)].sort_values('score')
-                    comparison = px.bar(subset, x='score', y='county', orientation='h', color='score', color_continuous_scale=['#aacb91', '#d8b77a', '#ac6547'], range_color=(0, 100), labels={'score': 'Model score / 100', 'county': 'County'})
+                    comparison = px.bar(
+                        subset,
+                        x='score',
+                        y='county',
+                        orientation='h',
+                        color='score',
+                        color_continuous_scale=['#aacb91', '#d8b77a', '#ac6547'],
+                        range_color=(0, 100),
+                        labels={'score': 'Stress score (0 = healthy, 100 = high stress)', 'county': 'County'},
+                    )
                     comparison.update_layout(height=max(230, len(chosen) * 38 + 100), margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', showlegend=False)
                     st.plotly_chart(comparison, width='stretch', key=f'hist_compare_{month}_{"_".join(chosen)}')
-                st.markdown('#### County history')
-                trend_county = st.selectbox('County for the historical trend and explanation', sorted(df['county'].tolist()), key='hist_trend_county')
+
+                st.markdown('#### Deep dive into one county')
+                st.caption('Select a county below to see its 12-month history, weather and plant greenness charts, and a plain-English breakdown of what drove its score.')
+                trend_county = st.selectbox('Choose a county to inspect in detail', sorted(df['county'].tolist()), key='hist_trend_county')
                 if trend_county:
                     detail = api(client.historical_detail, trend_county, month)
                     if detail:
                         m1, m2, m3 = st.columns(3)
                         m1.metric(f'{trend_county} score', f"{detail['score']} / 100")
-                        m2.metric('Score band', detail['band'])
-                        m3.metric('Observation month', detail['period'])
+                        m2.metric('Stress level', detail['band'])
+                        m3.metric('Selected month', detail['period'])
+                        band_explain = _BAND_PLAIN_MEANING.get(detail['band'], detail['band'])
+                        st.caption(f"**What this means:** {trend_county} fell in the **{detail['band']}** band — {band_explain}.")
+                        feats = detail.get('features') or {}
+                        f1, f2, f3, f4 = st.columns(4)
+                        rain_v = feats.get('rainfall_mm')
+                        ndvi_v = feats.get('ndvi_lag1')
+                        soil_v = feats.get('soil_moisture')
+                        temp_v = feats.get('temp_mean_c')
+                        f1.metric(
+                            'Monthly rainfall',
+                            f'{rain_v:.1f} mm' if isinstance(rain_v, (int, float)) else '—',
+                            help='Total rain recorded in the county this month. More rain helps crops and pasture grow.',
+                        )
+                        f2.metric(
+                            'Plant greenness (NDVI)',
+                            f'{ndvi_v:.2f}' if isinstance(ndvi_v, (int, float)) else '—',
+                            help='Satellite greenness from last month on a 0 to 1 scale (0 = bare dry land, 1 = thick green plants).',
+                        )
+                        f3.metric(
+                            'Topsoil moisture',
+                            f'{soil_v:.2f}' if isinstance(soil_v, (int, float)) else '—',
+                            help='Water held in the top layer of soil (0 = bone dry, 0.45+ = very wet).',
+                        )
+                        f4.metric(
+                            'Average temperature',
+                            f'{temp_v:.1f} °C' if isinstance(temp_v, (int, float)) else '—',
+                            help='Average air temperature for the month. Higher heat dries soil faster.',
+                        )
                     trend = api(client.historical_trends, trend_county, month)
                     if trend:
                         series = pd.DataFrame(trend['observations'])
-                        line = px.line(series, x='period', y='score', markers=True, labels={'period': 'Observation month', 'score': 'Model score / 100'})
+                        st.markdown(f'##### 12-month stress trend for {trend_county}')
+                        line = px.line(
+                            series,
+                            x='period',
+                            y='score',
+                            markers=True,
+                            labels={'period': 'Month', 'score': 'Stress score (0–100)'},
+                        )
                         line.update_traces(line_color='#39744a')
                         line.update_layout(height=280, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', yaxis_range=[0, 100])
                         st.plotly_chart(line, width='stretch', key=f'hist_trend_score_{trend_county}_{month}')
-                        st.caption('Up to 12 historical observations ending in the selected month. Scores are recomputed by the backend from the stored feature rows.')
-                        rain_tab, vegetation_tab, moisture_tab = st.tabs(['Rainfall', 'Vegetation', 'Soil moisture'])
-                        for tab, col, title, color in [(rain_tab, 'rainfall_mm', 'Rainfall (mm)', '#39744a'), (vegetation_tab, 'ndvi_lag1', 'Previous-month NDVI', '#78a159'), (moisture_tab, 'soil_moisture', 'Soil moisture (m³/m³)', '#4a8a9b')]:
+                        st.caption(f'Shows how {trend_county}’s stress score moved over the 12 months leading up to {month}. A rising line means conditions got drier; a falling line means recovery.')
+
+                        st.markdown(f'##### Weather & plant health trends for {trend_county}')
+                        rain_tab, vegetation_tab, moisture_tab = st.tabs(['🌧️ Rainfall', '🌿 Plant greenness (NDVI)', '💧 Soil moisture'])
+                        tab_specs = [
+                            (
+                                rain_tab,
+                                'rainfall_mm',
+                                'Rainfall (mm)',
+                                '#39744a',
+                                'Total rain (in millimetres) recorded across the county each month. More rain helps refill soil moisture and grow crops and pasture.',
+                            ),
+                            (
+                                vegetation_tab,
+                                'ndvi_lag1',
+                                'Plant greenness (NDVI, 0–1)',
+                                '#78a159',
+                                'Satellite greenness score (NDVI) from the previous month, ranging from 0 (bare dry ground) to 1 (thick green plants). Drops show vegetation drying out.',
+                            ),
+                            (
+                                moisture_tab,
+                                'soil_moisture',
+                                'Topsoil moisture (0–1)',
+                                '#4a8a9b',
+                                'How much water is held in the top layer of soil (0 = bone dry, 0.45+ = very wet). Dry soil limits how much water crop roots can absorb.',
+                            ),
+                        ]
+                        for tab, col, title, color, plain_desc in tab_specs:
                             with tab:
-                                chart = px.line(series, x='period', y=col, markers=True, labels={'period': 'Observation month', col: title})
+                                st.caption(plain_desc)
+                                chart = px.line(series, x='period', y=col, markers=True, labels={'period': 'Month', col: title})
                                 chart.update_traces(line_color=color)
                                 chart.update_layout(height=250, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                 st.plotly_chart(chart, width='stretch', key=f'history_{col}_{trend_county}_{month}')
                     if detail:
-                        st.markdown('#### What influenced this county score?')
+                        st.markdown(f'#### Why did {trend_county} get this score?')
                         show_shap(detail.get('explanation'), f'historical_shap_{trend_county}_{month}')
-                        st.caption('Gria actions may send historical model evidence to the configured OpenRouter AI model. No personal or document content is included.')
+                        st.caption('Want a written summary? Use Gria below to explain these numbers in plain language or download a shareable PDF report.')
                         include_gria_hist_save = st.checkbox(
-                            'Include Gria analysis when saving to history',
+                            'Include Gria’s plain-English explanation when saving to History',
                             value=False,
                             key='include_gria_hist_explorer',
-                            help='Saves Gria’s explanation inside the 90-day History snapshot and History PDF.',
+                            help='Saves Gria’s written explanation alongside the score inside your 90-day private History and PDF download.',
                         )
                         col_ai, col_pdf, col_save = st.columns(3)
                         if col_ai.button('Ask Gria to analyze this county', key='hist_analyze_btn', width='stretch'):
@@ -755,15 +1034,38 @@ elif page == 'Historical explorer':
                                         item for item in st.session_state.get('saved_reports', []) if item['id'] != snap['id']
                                     ]
                                     st.success('Saved county report deleted. Any PDF already downloaded stays on your device.')
-                        with st.expander(f'See model inputs for {trend_county} ({month})'):
+
+                        with st.expander(f'What each factor means for {trend_county} ({month}) — full plain-English guide', expanded=True):
+                            st.caption('Simple, plain-English explanation of every measurement the model used for this county and month.')
+                            plain_rows = []
+                            for feat_key, raw_val in detail['features'].items():
+                                nice_name, fmt_fn, plain_desc = _feature_plain_info(feat_key)
+                                try:
+                                    formatted_val = fmt_fn(float(raw_val))
+                                except (TypeError, ValueError):
+                                    formatted_val = str(raw_val)
+                                plain_rows.append({
+                                    'Factor': nice_name,
+                                    'Recorded value': formatted_val,
+                                    'What it measures (plain English)': plain_desc,
+                                })
+                            st.dataframe(pd.DataFrame(plain_rows), hide_index=True, width='stretch')
+                    if trend:
+                        with st.expander(f'See 12-month weather & greenness numbers for {trend_county}'):
+                            st.caption('Month-by-month table of the stress score, rainfall, satellite plant greenness (NDVI), and topsoil moisture.')
                             st.dataframe(
-                                pd.DataFrame([{'Input': k, 'Value': v} for k, v in detail['features'].items()]),
+                                series.rename(
+                                    columns={
+                                        'period': 'Month',
+                                        'score': 'Stress score (0–100)',
+                                        'rainfall_mm': 'Rainfall (mm)',
+                                        'ndvi_lag1': 'Plant greenness (NDVI, 0–1)',
+                                        'soil_moisture': 'Topsoil moisture (0–1)',
+                                    }
+                                ),
                                 hide_index=True,
                                 width='stretch',
                             )
-                    if trend:
-                        with st.expander('See historical weather and vegetation inputs'):
-                            st.dataframe(series.rename(columns={'period': 'Month', 'score': 'Score / 100', 'rainfall_mm': 'Rainfall (mm)', 'ndvi_lag1': 'Previous month NDVI', 'soil_moisture': 'Soil moisture (m³/m³)'}), hide_index=True, width='stretch')
 
 elif page == 'History':
     page_heading('SAVED ASSESSMENTS', 'Your private history', 'Return to assessments and Gria conversations you chose to save, and download their original results.')

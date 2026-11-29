@@ -912,7 +912,15 @@ def test_historical_explorer_all_controls_and_saved_gria_history(api):
 
         next(s for s in dashboard.selectbox if s.key == "hist_trend_county").set_value("Turkana").run(timeout=60)
         assert not dashboard.exception, [x.value for x in dashboard.exception]
-        assert any(m.label == "Turkana score" for m in dashboard.metric)
+        metric_labels = {m.label for m in dashboard.metric}
+        assert "Turkana score" in metric_labels
+        assert {"Monthly rainfall", "Plant greenness (NDVI)", "Topsoil moisture", "Average temperature"} <= metric_labels
+        # Verify the plain-English factor table explains every model input without raw snake_case keys.
+        factor_tables = [df.value for df in dashboard.dataframe if "What it measures (plain English)" in df.value.columns]
+        assert factor_tables, "Expected plain-English factor explanation table in Historical explorer"
+        factors = set(factor_tables[0]["Factor"].tolist())
+        assert "Plant greenness last month (NDVI)" in factors
+        assert "ndvi_lag1" not in factors and "month_sin" not in factors
 
         # Action 1: Ask Gria to analyze this county.
         next(b for b in dashboard.button if b.label == "Ask Gria to analyze this county").click().run(timeout=60)
